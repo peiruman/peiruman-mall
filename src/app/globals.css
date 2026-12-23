@@ -1,0 +1,209 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+/* ===== 全站主题（三套，商家后台系统设置切换，存 siteSetting.theme）===== */
+[data-theme="emerald"] {
+  --pm-brand: 15 61 46; --pm-brand-deep: 8 46 34; --pm-brand-mid: 15 92 64;
+  --pm-brand-bright: 23 138 95; --pm-brand-hover: 15 107 71; --pm-brand-text: 11 107 69;
+  --pm-sidebar-from: 23 122 85; --pm-sidebar-to: 15 92 64;
+  --pm-gold: 201 162 39; --pm-gold-soft: 216 185 138; --pm-gold-pale: 255 225 161; --pm-gold-text: 169 124 63;
+  --pm-cream: 250 246 239; --pm-cream-2: 247 241 229; --pm-cream-btn: 243 231 207;
+  --pm-border: 220 229 220; --pm-cream-border: 231 220 196;
+  --pm-admin-bg: 238 243 238; --pm-admin-cream: 238 245 228; --pm-active-bg: 232 245 201;
+  --pm-stat-bg: 244 248 236; --pm-ink: 20 35 28; --pm-muted: 67 86 74;
+  --pm-gray-400: 91 107 96; --pm-gray-500: 63 82 70; --pm-chart-to: 46 158 107;
+}
+:root, [data-theme="navy"] {
+  --pm-brand: 15 42 68; --pm-brand-deep: 10 31 51; --pm-brand-mid: 27 63 99;
+  --pm-brand-bright: 47 109 179; --pm-brand-hover: 30 77 122; --pm-brand-text: 27 79 130;
+  --pm-sidebar-from: 27 63 99; --pm-sidebar-to: 15 42 68;
+  --pm-gold: 201 168 106; --pm-gold-soft: 216 196 154; --pm-gold-pale: 240 226 196; --pm-gold-text: 150 120 70;
+  --pm-cream: 247 248 250; --pm-cream-2: 238 242 247; --pm-cream-btn: 232 238 245;
+  --pm-border: 215 224 234; --pm-cream-border: 215 224 234;
+  --pm-admin-bg: 237 241 246; --pm-admin-cream: 238 242 247; --pm-active-bg: 219 231 245;
+  --pm-stat-bg: 240 244 249; --pm-ink: 20 32 46; --pm-muted: 71 85 105;
+  --pm-gray-400: 100 116 139; --pm-gray-500: 71 85 105; --pm-chart-to: 74 144 217;
+}
+[data-theme="mono"] {
+  --pm-brand: 17 17 17; --pm-brand-deep: 0 0 0; --pm-brand-mid: 38 38 38;
+  --pm-brand-bright: 51 51 51; --pm-brand-hover: 0 0 0; --pm-brand-text: 17 17 17;
+  --pm-sidebar-from: 38 38 38; --pm-sidebar-to: 17 17 17;
+  --pm-gold: 176 141 79; --pm-gold-soft: 203 178 127; --pm-gold-pale: 237 226 200; --pm-gold-text: 140 110 60;
+  --pm-cream: 250 250 250; --pm-cream-2: 244 244 245; --pm-cream-btn: 240 240 240;
+  --pm-border: 228 228 231; --pm-cream-border: 228 228 231;
+  --pm-admin-bg: 244 244 245; --pm-admin-cream: 244 244 245; --pm-active-bg: 231 231 231;
+  --pm-stat-bg: 248 248 248; --pm-ink: 24 24 27; --pm-muted: 82 82 91;
+  --pm-gray-400: 113 113 122; --pm-gray-500: 82 82 91; --pm-chart-to: 113 113 122;
+}
+html, body { max-width: 100%; overflow-x: clip; }
+img, video { max-width: 100%; }
+body { background: #fff; color: #111; font-family: "Helvetica Neue", Helvetica, Arial, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+/* ===== Insider 极简风：黑白灰、无衬线全大写标题/按钮、大留白（主题色仅作强调，切换功能保留）===== */
+h1, h2 { text-transform: uppercase; letter-spacing: -0.01em; }
+.pm-eyebrow { text-transform: uppercase; letter-spacing: .35em; font-size: .68rem; font-weight: 700; }
+@keyframes pm-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.pm-marquee-track { display: flex; width: max-content; animation: pm-marquee 28s linear infinite; }
+.pm-marquee:hover .pm-marquee-track { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .pm-marquee-track { animation: none; } }
+input, select, textarea { font-size: 16px; }
+@media (min-width: 640px) { input, select, textarea { font-size: 14px; } }
+.line-clamp-1 { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.line-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.line-clamp-3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+/* 后台视觉升级：数据卡大数字、按钮徽标亮眼、图表鲜明 */
+.pm-admin h1 { font-size: 1.6rem; font-weight: 800; letter-spacing: -.01em; color: #111; }
+.pm-admin .border.rounded-2xl, .pm-admin .border.rounded-xl { border-color: #e5e5e5; border-radius: .5rem; box-shadow: none; background: #fff; }
+.pm-admin button.bg-brand, .pm-admin a.bg-brand { background: rgb(var(--pm-brand)); color:#fff; font-weight:700; text-transform: uppercase; letter-spacing: .06em; border-radius: 999px; box-shadow: none; }
+.pm-admin button.bg-brand:hover, .pm-admin a.bg-brand:hover { background: rgb(var(--pm-brand-hover)); }
+.pm-admin .text-brand { color: rgb(var(--pm-brand-text)); font-weight:700; }
+.pm-admin .bg-cream { background: #f5f5f5; }
+.pm-admin input:focus, .pm-admin select:focus, .pm-admin textarea:focus { outline: 1px solid #111; border-color: #111; }
+.pm-stat { background: #fff; border: 1px solid #e5e5e5; border-top: 2px solid rgb(var(--pm-brand)); border-radius: .5rem; padding: 1.4rem; box-shadow: none; }
+.pm-stat .v { font-size: 2rem; font-weight: 800; color: #111; line-height: 1.1; letter-spacing: -.02em; }
+.pm-stat .k { font-size: .68rem; color: #737373; font-weight: 700; text-transform: uppercase; letter-spacing: .18em; }
+
+/* 后台对比度修正：绿色调亮一档、深绿底纯白字加粗、灰字加深防模糊 */
+.pm-admin { color: rgb(var(--pm-ink)); }
+.pm-admin .text-gray-400 { color: rgb(var(--pm-gray-400)) !important; }
+.pm-admin .text-gray-500 { color: rgb(var(--pm-gray-500)) !important; }
+
+[data-theme="amaro"] {
+  --pm-brand: 17 17 17; --pm-brand-deep: 11 11 11; --pm-brand-mid: 60 60 60;
+  --pm-brand-bright: 107 107 107; --pm-brand-hover: 14 14 14; --pm-brand-text: 16 16 16;
+  --pm-sidebar-from: 53 53 53; --pm-sidebar-to: 17 17 17; --pm-gold: 200 184 162;
+  --pm-gold-soft: 216 205 190; --pm-gold-pale: 236 230 222; --pm-gold-text: 150 138 122;
+  --pm-cream: 246 242 236; --pm-cream-2: 236 232 227; --pm-cream-btn: 226 223 217;
+  --pm-border: 212 208 203; --pm-cream-border: 216 213 208; --pm-admin-bg: 239 235 229;
+  --pm-admin-cream: 246 242 236; --pm-active-bg: 243 239 235; --pm-stat-bg: 250 248 246;
+  --pm-ink: 8 8 8; --pm-muted: 82 82 82; --pm-gray-400: 99 99 99;
+  --pm-gray-500: 73 73 73; --pm-chart-to: 100 100 100;
+  --pm-radius: 2px; --pm-font: 'Helvetica Neue',Helvetica,Arial,sans-serif;
+}
+[data-theme="reserva"] {
+  --pm-brand: 20 38 76; --pm-brand-deep: 13 25 49; --pm-brand-mid: 62 77 108;
+  --pm-brand-bright: 109 120 144; --pm-brand-hover: 16 31 62; --pm-brand-text: 19 36 72;
+  --pm-sidebar-from: 55 71 103; --pm-sidebar-to: 20 38 76; --pm-gold: 210 38 48;
+  --pm-gold-soft: 224 103 110; --pm-gold-pale: 239 179 183; --pm-gold-text: 158 28 36;
+  --pm-cream: 244 246 250; --pm-cream-2: 234 236 240; --pm-cream-btn: 224 226 230;
+  --pm-border: 210 212 215; --pm-cream-border: 215 216 220; --pm-admin-bg: 237 239 242;
+  --pm-admin-cream: 244 246 250; --pm-active-bg: 245 207 209; --pm-stat-bg: 250 250 252;
+  --pm-ink: 9 17 34; --pm-muted: 84 92 109; --pm-gray-400: 100 107 122;
+  --pm-gray-500: 74 83 100; --pm-chart-to: 102 114 139;
+  --pm-radius: 6px; --pm-font: 'Helvetica Neue',Helvetica,Arial,sans-serif;
+}
+[data-theme="farm"] {
+  --pm-brand: 14 107 79; --pm-brand-deep: 9 70 51; --pm-brand-mid: 57 134 111;
+  --pm-brand-bright: 106 163 146; --pm-brand-hover: 11 88 65; --pm-brand-text: 13 102 75;
+  --pm-sidebar-from: 50 129 105; --pm-sidebar-to: 14 107 79; --pm-gold: 255 122 89;
+  --pm-gold-soft: 255 162 139; --pm-gold-pale: 255 208 197; --pm-gold-text: 191 92 67;
+  --pm-cream: 255 246 236; --pm-cream-2: 245 236 227; --pm-cream-btn: 235 226 217;
+  --pm-border: 219 212 203; --pm-cream-border: 224 216 208; --pm-admin-bg: 247 239 229;
+  --pm-admin-cream: 255 246 236; --pm-active-bg: 255 226 218; --pm-stat-bg: 255 250 246;
+  --pm-ink: 6 48 36; --pm-muted: 81 123 110; --pm-gray-400: 97 135 123;
+  --pm-gray-500: 72 114 101; --pm-chart-to: 98 159 141;
+  --pm-radius: 18px; --pm-font: Georgia,'Times New Roman',serif;
+}
+[data-theme="granado"] {
+  --pm-brand: 29 74 56; --pm-brand-deep: 19 48 36; --pm-brand-mid: 70 107 92;
+  --pm-brand-bright: 115 143 132; --pm-brand-hover: 24 61 46; --pm-brand-text: 28 70 53;
+  --pm-sidebar-from: 63 101 86; --pm-sidebar-to: 29 74 56; --pm-gold: 185 151 91;
+  --pm-gold-soft: 206 182 140; --pm-gold-pale: 230 219 198; --pm-gold-text: 139 113 68;
+  --pm-cream: 247 241 227; --pm-cream-2: 237 231 218; --pm-cream-btn: 227 222 209;
+  --pm-border: 212 207 195; --pm-cream-border: 217 212 200; --pm-admin-bg: 240 234 220;
+  --pm-admin-cream: 247 241 227; --pm-active-bg: 240 232 219; --pm-stat-bg: 251 248 241;
+  --pm-ink: 13 33 25; --pm-muted: 88 108 100; --pm-gray-400: 103 121 114;
+  --pm-gray-500: 78 99 91; --pm-chart-to: 108 137 126;
+  --pm-radius: 4px; --pm-font: Georgia,'Times New Roman',serif;
+}
+[data-theme="insider"] {
+  --pm-brand: 0 0 0; --pm-brand-deep: 0 0 0; --pm-brand-mid: 46 46 46;
+  --pm-brand-bright: 97 97 97; --pm-brand-hover: 0 0 0; --pm-brand-text: 0 0 0;
+  --pm-sidebar-from: 38 38 38; --pm-sidebar-to: 0 0 0; --pm-gold: 115 115 115;
+  --pm-gold-soft: 157 157 157; --pm-gold-pale: 206 206 206; --pm-gold-text: 86 86 86;
+  --pm-cream: 245 245 245; --pm-cream-2: 235 235 235; --pm-cream-btn: 225 225 225;
+  --pm-border: 211 211 211; --pm-cream-border: 216 216 216; --pm-admin-bg: 238 238 238;
+  --pm-admin-cream: 245 245 245; --pm-active-bg: 224 224 224; --pm-stat-bg: 250 250 250;
+  --pm-ink: 0 0 0; --pm-muted: 75 75 75; --pm-gray-400: 92 92 92;
+  --pm-gray-500: 65 65 65; --pm-chart-to: 89 89 89;
+  --pm-radius: 999px; --pm-font: Archivo,'Helvetica Neue',Arial,sans-serif;
+}
+[data-theme="pantys"] {
+  --pm-brand: 183 110 121; --pm-brand-deep: 119 72 79; --pm-brand-mid: 196 136 145;
+  --pm-brand-bright: 210 165 172; --pm-brand-hover: 150 90 99; --pm-brand-text: 174 104 115;
+  --pm-sidebar-from: 194 132 141; --pm-sidebar-to: 183 110 121; --pm-gold: 232 180 184;
+  --pm-gold-soft: 239 202 205; --pm-gold-pale: 247 229 230; --pm-gold-text: 174 135 138;
+  --pm-cream: 253 243 242; --pm-cream-2: 243 233 232; --pm-cream-btn: 233 224 223;
+  --pm-border: 218 209 208; --pm-cream-border: 223 214 213; --pm-admin-bg: 245 236 235;
+  --pm-admin-cream: 253 243 242; --pm-active-bg: 250 238 239; --pm-stat-bg: 254 249 248;
+  --pm-ink: 82 49 54; --pm-muted: 157 124 129; --pm-gray-400: 165 136 140;
+  --pm-gray-500: 148 115 120; --pm-chart-to: 208 161 168;
+  --pm-radius: 20px; --pm-font: 'Helvetica Neue',Helvetica,Arial,sans-serif;
+}
+[data-theme="allbirds"] {
+  --pm-brand: 91 117 83; --pm-brand-deep: 59 76 54; --pm-brand-mid: 121 142 114;
+  --pm-brand-bright: 153 169 148; --pm-brand-hover: 75 96 68; --pm-brand-text: 86 111 79;
+  --pm-sidebar-from: 116 138 109; --pm-sidebar-to: 91 117 83; --pm-gold: 217 199 167;
+  --pm-gold-soft: 228 216 193; --pm-gold-pale: 242 235 224; --pm-gold-text: 163 149 125;
+  --pm-cream: 244 241 232; --pm-cream-2: 234 231 223; --pm-cream-btn: 224 222 213;
+  --pm-border: 210 207 200; --pm-cream-border: 215 212 204; --pm-admin-bg: 237 234 225;
+  --pm-admin-cream: 244 241 232; --pm-active-bg: 247 243 236; --pm-stat-bg: 250 248 244;
+  --pm-ink: 41 53 37; --pm-muted: 116 127 112; --pm-gray-400: 128 139 125;
+  --pm-gray-500: 106 118 103; --pm-chart-to: 148 165 143;
+  --pm-radius: 14px; --pm-font: 'Helvetica Neue',Helvetica,Arial,sans-serif;
+}
+[data-theme="gymshark"] {
+  --pm-brand: 22 24 29; --pm-brand-deep: 14 16 19; --pm-brand-mid: 64 66 70;
+  --pm-brand-bright: 111 112 115; --pm-brand-hover: 18 20 24; --pm-brand-text: 21 23 28;
+  --pm-sidebar-from: 57 59 63; --pm-sidebar-to: 22 24 29; --pm-gold: 0 184 169;
+  --pm-gold-soft: 76 205 195; --pm-gold-pale: 166 230 225; --pm-gold-text: 0 138 127;
+  --pm-cream: 242 243 245; --pm-cream-2: 232 233 235; --pm-cream-btn: 223 224 225;
+  --pm-border: 208 209 211; --pm-cream-border: 213 214 216; --pm-admin-bg: 235 236 238;
+  --pm-admin-cream: 242 243 245; --pm-active-bg: 199 239 236; --pm-stat-bg: 248 249 250;
+  --pm-ink: 10 11 13; --pm-muted: 85 86 88; --pm-gray-400: 101 101 103;
+  --pm-gray-500: 75 76 78; --pm-chart-to: 104 105 108;
+  --pm-radius: 8px; --pm-font: Archivo,'Helvetica Neue',Arial,sans-serif;
+}
+[data-theme="glossier"] {
+  --pm-brand: 217 108 123; --pm-brand-deep: 141 70 80; --pm-brand-mid: 224 134 147;
+  --pm-brand-bright: 231 164 173; --pm-brand-hover: 178 89 101; --pm-brand-text: 206 103 117;
+  --pm-sidebar-from: 223 130 143; --pm-sidebar-to: 217 108 123; --pm-gold: 243 198 205;
+  --pm-gold-soft: 247 215 220; --pm-gold-pale: 251 235 238; --pm-gold-text: 182 148 154;
+  --pm-cream: 255 247 247; --pm-cream-2: 245 237 237; --pm-cream-btn: 235 227 227;
+  --pm-border: 219 212 212; --pm-cream-border: 224 217 217; --pm-admin-bg: 247 240 240;
+  --pm-admin-cream: 255 247 247; --pm-active-bg: 252 242 244; --pm-stat-bg: 255 251 251;
+  --pm-ink: 98 49 55; --pm-muted: 172 123 130; --pm-gray-400: 179 135 141;
+  --pm-gray-500: 163 114 121; --pm-chart-to: 230 159 169;
+  --pm-radius: 24px; --pm-font: 'Helvetica Neue',Helvetica,Arial,sans-serif;
+}
+/* 品牌风格主题版式感觉：圆角/字体随主题（原三套默认） */
+:root{--pm-radius:.5rem;--pm-font:"Helvetica Neue",Helvetica,Arial,system-ui,sans-serif}
+body{font-family:var(--pm-font)}
+.pm-admin .border.rounded-2xl,.pm-admin .border.rounded-xl,.pm-stat{border-radius:var(--pm-radius)}
+
+/* ===== 手机底部固定导航（MobileNav，md 以下）：高度变量 + body 底部留白防遮挡 =====
+   商品页粘性购买条（BuyBox）以 var(--pm-bottom-nav-h) 为 bottom，坐在导航之上 */
+:root { --pm-bottom-nav-h: calc(3.5rem + env(safe-area-inset-bottom, 0px)); }
+@media (max-width: 767px) {
+  body:has(nav[aria-label="底部导航"], nav[aria-label="Navegação inferior"]) { padding-bottom: var(--pm-bottom-nav-h); }
+  /* WhatsApp 悬浮钮上移，避免压住底部导航右侧「个人中心」 */
+  a[aria-label="WhatsApp"] { bottom: calc(var(--pm-bottom-nav-h) + 1rem) !important; }
+}
+
+/* 横滚区：有左右箭头，不显示底部拉条（桌面+手机），靠箭头/滑动/渐隐提示 */
+.pm-rail { scrollbar-width: none !important; -ms-overflow-style: none !important; }
+.pm-rail::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
+
+/* 手机端专项：iOS/Android 适配 */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { -webkit-tap-highlight-color: transparent; }
+@media (max-width: 767px) {
+  /* 后台主区底部安全区留白，防 iPhone Home 条遮挡最后一行按钮 */
+  .pm-admin main { padding-bottom: calc(2.5rem + env(safe-area-inset-bottom, 0px)); }
+  /* 后台宽表格在容器内横滑，不撑破页面 */
+  .pm-admin table { max-width: none; }
+}
+
+/* 个人中心/订单页手机上滑修复：横滑菜单不得撑宽页面；iOS 纵向滚动不被横滚区吞掉 */
+@media (max-width: 767px) {
+  html, body { overflow-y: auto; }
+}

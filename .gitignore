@@ -1,0 +1,13 @@
+node_modules/
+.next/
+.env
+prisma/dev.db
+*.log
+backups/
+public/uploads/
+test-results/
+playwright-report/
+*.db
+.env.*
+!.env.example
+logs/

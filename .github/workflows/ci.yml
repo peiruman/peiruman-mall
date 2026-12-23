@@ -1,0 +1,17 @@
+name: PEIRUMAN CI（关键测试失败阻止部署）
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx tsc --noEmit
+      - name: 核心用例 + Playwright E2E（失败即红，禁止合并/部署）
+        run: node scripts/run-tests.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: test-results, path: test-results/ }

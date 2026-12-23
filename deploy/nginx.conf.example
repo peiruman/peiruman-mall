@@ -1,0 +1,93 @@
+# PEIRUMAN Nginx 样例：复制到 /etc/nginx/sites-available/peiruman 后改域名/证书路径再启用。
+# 前提：Next 只监听 127.0.0.1:3000（package.json start 已绑定，勿对公网开放 3000）。
+# http 上下文（nginx.conf 的 http {} 内）先加：
+#   server_tokens off;
+#   limit_req_zone $binary_remote_addr zone=pm_general:10m rate=30r/s;
+#   limit_req_zone $binary_remote_addr zone=pm_api:10m rate=10r/s;
+#   limit_req_zone $binary_remote_addr zone=pm_webhook:10m rate=5r/s;
+
+# 未知 Host 一律断开（444），防 IP 直连/伪造 Host 扫站
+server {
+    listen 80 default_server;
+    listen 443 ssl default_server;
+    server_name _;
+    ssl_certificate     /etc/letsencrypt/live/peiruman.com.br/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/peiruman.com.br/privkey.pem;
+    return 444;
+}
+
+# HTTP -> HTTPS（保留 ACME 校验路径）
+server {
+    listen 80;
+    server_name peiruman.com.br www.peiruman.com.br *.peiruman.com.br;
+    location /.well-known/acme-challenge/ { root /var/www/html; }
+    location / { return 301 https://$host$request_uri; }
+}
+
+server {
+    listen 443 ssl http2;
+    server_name peiruman.com.br www.peiruman.com.br *.peiruman.com.br;
+    # 代理自有域名：每个域名另建 server 块 + 独立证书，proxy 段同下（Host 必须透传）
+    ssl_certificate     /etc/letsencrypt/live/peiruman.com.br/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/peiruman.com.br/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    client_max_body_size 45m;   # 商品视频/图片上传上限（应用层另有限额）
+    limit_req zone=pm_general burst=60 nodelay;
+
+    # 上传目录禁脚本/可执行内容直达（商品图正常访问不受影响）
+    location ~* ^/uploads/.*\.(php|phtml|phar|cgi|pl|py|rb|sh|exe|dll|js|mjs|html?|svg)$ {
+        return 403;
+    }
+    location ^~ /uploads/ {
+        add_header X-Content-Type-Options nosniff always;
+        add_header Content-Security-Policy "default-src 'none'; sandbox" always;
+        proxy_pass http://127.0.0.1:3000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+    # 隐藏文件（.env/.git 等）永不外发
+    location ~ /\.(env|git|svn) { deny all; return 404; }
+
+    # 支付/WhatsApp webhook：单独限流桶（足够 MP/Meta 正常回调与重试）
+    location ~ ^/api/(payments|whatsapp)/webhook {
+        limit_req zone=pm_webhook burst=30 nodelay;
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+    location /api/ {
+        limit_req zone=pm_api burst=20 nodelay;
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        # XFF 覆盖为真实连接 IP（不用 $proxy_add_x_forwarded_for）：
+        # 应用限流取 XFF 末段，客户端伪造的前段必须在这里被丢弃。
+        # 若前面还有 Cloudflare：改用 real_ip 模块信任 CF 网段并取 CF-Connecting-IP，
+        # 应用侧已优先读 cf-connecting-ip。
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;
+    }
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 120s;
+    }
+}

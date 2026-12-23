@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><title>退款界面测试证据</title>
+<h1>退款界面本地测试证据（mock）</h1><pre>✅ 成功: 三态=已退款到账
+✅ 成功: 退款ID只在折叠详情里
+✅ 失败: 三态=未退款(不假成功)
+✅ 失败弹窗: 一句话原因+钱还没退可重试
+✅ 弹窗: 退多少钱/退到哪/发票自动取消
+✅ 弹窗: 大确认按钮+先不退
+✅ 处理中: 三态=退款中(不标到账)
+✅ 处理中弹窗: 按钮显示退款中+信用卡去向
+✅ 补退: 假标记识别为未退款
+✅ 补退(售后): 大按钮「退款给客户」+钱还没退警告
+✅ 补退(售后): 无旧复杂文案
+✅ 售后已到账: 显示已退款到账、无退款按钮
+✅ 订单管理组件渲染正常</pre>
+<h2>成功态</h2><div><span class="font-black px-3 py-1 rounded-full text-sm bg-green-100 text-green-800">✅<!-- --> <!-- -->已退款到账</span><details class="text-xs text-gray-400"><summary class="cursor-pointer select-none">详情（一般不用看）</summary><div class="mt-1 space-y-0.5"><div>Mercado Pago 退款ID<!-- -->：<!-- -->MP123</div><div>原始状态<!-- -->：<!-- -->refunded</div></div></details></div>
+<h2>失败弹窗</h2><div class="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-3"><div class="bg-white rounded-3xl w-full max-w-md p-6"><h3 class="text-xl font-black">退款给客户？</h3><div class="mt-4 space-y-3 text-base"><div class="flex justify-between items-center border rounded-2xl px-4 py-3 bg-cream/60"><span class="text-gray-500">退多少钱</span><b class="text-2xl text-brand">R$ 41,26</b></div><div class="flex justify-between gap-3"><span class="text-gray-500 shrink-0">退到哪</span><b class="text-right">原路退回客户的 Pix 账户（通常马上到账）</b></div><div class="flex justify-between gap-3"><span class="text-gray-500 shrink-0">发票</span><b class="text-right">已开的发票会自动取消</b></div></div><p class="mt-4 text-sm font-bold text-red-700 bg-red-50 border border-red-200 rounded-2xl px-4 py-3">❌ <!-- -->Mercado Pago 退款失败，钱未退<span class="block font-normal mt-0.5">钱还没退，可以再点一次重试。</span></p><div class="mt-6 grid grid-cols-2 gap-3"><button class="border rounded-full py-3.5 font-bold disabled:opacity-50">先不退</button><button class="bg-red-600 text-white rounded-full py-3.5 font-black text-base disabled:opacity-50">确认退款 R$ 41,26</button></div></div></div>
+<h2>处理中</h2><div><span class="font-black px-3 py-1 rounded-full text-sm bg-amber-100 text-amber-800">⏳<!-- --> <!-- -->退款中</span><details class="text-xs text-gray-400"><summary class="cursor-pointer select-none">详情（一般不用看）</summary><div class="mt-1 space-y-0.5"><div>Mercado Pago 退款ID<!-- -->：<!-- -->MP124</div><div>原始状态<!-- -->：<!-- -->pending</div></div></details></div>
+<h2>补退(售后)</h2><div class="mt-2"><div class="flex gap-2 flex-wrap items-center"><button class="bg-red-600 text-white rounded-full px-6 py-2.5 font-black text-base disabled:opacity-50">退款给客户 R$ 41,26</button><span class="text-sm font-bold text-red-700">⚠️ 钱还没退到客户，点红色按钮真退</span></div></div>

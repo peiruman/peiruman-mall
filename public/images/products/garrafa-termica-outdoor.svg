@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1100" viewBox="0 0 900 1100">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#cfe8dd"/><stop offset="1" stop-color="#0f5c40"/></linearGradient></defs>
+<rect width="900" height="1100" fill="url(#g)"/>
+<circle cx="450" cy="470" r="250" fill="#ffffff" opacity="0.35"/>
+<text x="450" y="590" font-size="300" text-anchor="middle">🍶</text>
+<text x="450" y="850" font-size="54" font-weight="bold" fill="#ffffff" text-anchor="middle" font-family="sans-serif">Garrafa Térmica</text>
+<text x="450" y="920" font-size="34" fill="#ffffff" opacity="0.9" text-anchor="middle" font-family="sans-serif">PEIRUMAN</text></svg>

@@ -1,0 +1,1023 @@
+// PEIRUMAN 商城数据模型
+// 本地默认 SQLite；正式上线在 .env 把 DATABASE_URL 换成 PostgreSQL，
+// 并把下面 provider 改为 "postgresql" 后执行 npx prisma db push
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String        @id @default(cuid())
+  email           String        @unique
+  passwordHash    String
+  name            String
+  role            String        @default("customer") // admin | agent | customer
+  adminRole       String? // super | operator | finance | marketing（商家子账号角色）
+  permissionsJson String        @default("[]") // 角色权限点 JSON 数组，super 拥有全部
+  phone           String?
+  document        String?       @unique // 买家 CPF/CNPJ（仅数字，一证一号，注册必填）
+  documentType    String? // cpf | cnpj
+  tokenVersion    Int           @default(0) // 改密/停权后递增，旧会话 token 立即失效
+  mustChangePassword Boolean    @default(false) // 代理审核通过后置 true：首次登录强制改密，改完才进代理后台
+  emailVerifiedAt DateTime? // 邮箱验证通过时间
+  disabledAt      DateTime? // 会员禁用时间（后台禁用后不能登录/下单，旧会话失效）
+  disabledReason  String? // 禁用原因（后台填写，日志留痕）
+  createdAt       DateTime      @default(now())
+  agentProfile    AgentProfile?
+  orders          Order[]
+  customerWithdrawals CustomerWithdrawal[]
+}
+
+model AgentProfile {
+  id             String              @id @default(cuid())
+  userId         String              @unique
+  user           User                @relation(fields: [userId], references: [id])
+  slug           String              @unique // 专属店铺链接 /loja/[slug]
+  subdomain      String?             @unique // 自动三级域名前缀 ana.peiruman.com.br（审核通过自动生成，可改）
+  storeName      String
+  avatarUrl      String?
+  template       String              @default("poster") // poster | clean | promo
+  level          String              @default("bronze") // bronze | silver | gold
+  commissionRate Float               @default(0.10) // 佣金率（按售价）
+  status         String              @default("pending") // pending | approved | rejected
+  pixKey         String? // 已审核生效的 Pix 收款键
+  pendingPixKey  String? // 待审核的新 Pix 键（变更须商家审核，审核前提现仍用旧键）
+  pixKeyStatus   String  @default("approved") // approved | pending | rejected
+  pixKeyRejectReason String?
+  agreementVersion String? // 已确认的代理协议版本（留档）
+  agreementAcceptedAt DateTime?
+  document       String? // CPF/CNPJ（仅存数字）
+  documentType   String? // cpf | cnpj
+  identityStatus String  @default("unsubmitted") // unsubmitted|draft|pending|needs_supplement|approved|rejected
+  applicationDraftJson String? // 申请草稿（身份类型/店铺名等非证件字段，续填用）
+  applicationStep Int @default(1) // 五步申请当前步 1-5
+  draftUpdatedAt DateTime?
+  identityRejectReason String?
+  identitySubmittedAt DateTime?
+  identityReviewedAt DateTime?
+  faceStatus    String  @default("none") // none|pending_manual 人工审核|pending_provider 服务商校验中|passed|failed
+  faceScore     Float? // 人脸比对分数 0-100
+  livenessResult String? // 活体结果 passed|failed|manual
+  faceProvider  String? // idwall|unico|serpro|manual
+  faceCheckedAt DateTime?
+  faceRejectReason String?
+  biometricConsentAt DateTime? // LGPD 生物数据同意时间
+  customDomain   String? @unique // 代理自有域名，如 www.minhaloja.com.br
+  domainStatus   String  @default("none") // none | pending | approved | rejected
+  sslStatus      String  @default("none") // none | pending | active | failed
+  domainRejectReason String?
+  domainRequestedAt DateTime?
+  domainReviewedAt DateTime?
+  invitedById    String? // 上级代理 AgentProfile.id（团队招募）
+  inviteCode     String?             @unique // 招募邀请码
+  announcementPt String              @default("")
+  announcementZh String              @default("")
+  whatsapp       String? // 代理客服 WhatsApp
+  penaltyStatus  String @default("none") // none|warned|frozen|banned 处罚状态
+  plan          String @default("free") // free | paid 代理付费版（后台开关关闭时不区分，全部全功能）
+  planStartedAt DateTime?
+  planExpiresAt DateTime? // 付费版到期时间（订阅续费延长）
+  planSubscriptionId String? // Mercado Pago preapproval 订阅ID（演示开通为 DEMO- 前缀）
+  penaltyNote    String?
+  riskScore      Int @default(0)
+  createdAt      DateTime            @default(now())
+  listings       AgentProduct[]
+  variantPrices  AgentVariantPrice[]
+  notifications  Notification[]
+  commissions    Commission[]
+  withdrawals    Withdrawal[]
+  coupons        Coupon[]
+  promotions     Promotion[]
+  sections       AgentStoreSection[]
+  customers      AgentCustomer[]
+  priceHistory   PriceHistory[]
+  settlements    Settlement[]
+  identityDocument IdentityDocument?
+  channels       AgentChannel[]
+  taskProgress   AgentTaskProgress[]
+  walletTxs      AgentWalletTx[]
+}
+
+// 代理实名证件（图片以 data URL 存库，避免公开目录暴露；正式大流量建议迁移对象存储）
+model IdentityDocument {
+  id        String       @id @default(cuid())
+  agentId   String       @unique
+  agent     AgentProfile @relation(fields: [agentId], references: [id])
+  fileName  String       @default("documento")
+  mimeType  String
+  imageData String
+  backData   String? // 证件反面（个人证件反面 / 法人证件反面）
+  backMime   String?
+  cartaoCnpjData String? // 公司：Cartão CNPJ
+  cartaoCnpjMime String?
+  contratoSocialData String? // 公司：Contrato Social（图片或PDF）
+  contratoSocialMime String?
+  selfieData String? // 人脸自拍（data URL，仅商家审核可见）
+  selfieMime String?
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+}
+
+// 代理自有营销渠道账号（只存公开账号/主页，不存平台密码；API Token 仍走商家统一配置）
+model AgentChannel {
+  id          String       @id @default(cuid())
+  agentId     String
+  agent       AgentProfile @relation(fields: [agentId], references: [id])
+  channel     String // whatsapp | instagram | facebook | tiktok | google
+  accountName String       @default("")
+  accountUrl  String       @default("")
+  status      String       @default("bound") // bound | pending | disabled
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@unique([agentId, channel])
+}
+
+// 代理新手/每日推广任务完成记录
+model AgentTaskProgress {
+  id          String       @id @default(cuid())
+  agentId     String
+  agent       AgentProfile @relation(fields: [agentId], references: [id])
+  taskKey     String
+  taskDate    String // YYYY-MM-DD（每日任务按日重置；新手任务用 onboarding）
+  completedAt DateTime     @default(now())
+
+  @@unique([agentId, taskKey, taskDate])
+}
+
+model Category {
+  id       String    @id @default(cuid())
+  slug     String    @unique
+  namePt   String
+  nameZh   String
+  icon     String    @default("🛍️") // 类目图标（emoji）
+  imageUrl String? // 类目封面图
+  active   Boolean   @default(true) // 停用后前台导航/筛选不显示
+  sort     Int       @default(0)
+  parentId String? // 上级类目（级联选择：一级>二级）
+  parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children Category[] @relation("CategoryTree")
+  products Product[]
+}
+
+model Product {
+  id               String         @id @default(cuid())
+  slug             String         @unique
+  namePt           String
+  nameZh           String
+  descPt           String         @default("")
+  descZh           String         @default("")
+  costPrice        Float @default(0) // 成本价：商家拿货价，仅商家可见算毛利
+  price            Float // 零售价：官网售价 BRL
+  compareAtPrice   Float? // 划线原价：>price 时进 Ofertas 优惠区
+  agentPrice       Float // 供货价：给代理的拿货价 BRL（青铜级）
+  agentPriceSilver Float? // 白银级拿货价（空=同青铜）
+  agentPriceGold   Float? // 黄金级拿货价（空=同白银/青铜）
+  minSellPrice     Float? // 商家限价：代理售价不得低于此价（空=拿货价）
+  commissionRate   Float          @default(0.10)
+  stock            Int            @default(100)
+  imageUrl         String         @default("/images/placeholder.svg")
+  imagesJson       String         @default("[]") // 最多9图
+  videoUrl         String? // 商品视频 MP4/WebM（1条）
+  colorsJson       String         @default("[]") // ["Preto","Branco"]
+  specDimsJson     String         @default("[]") // 多规格维度 [{namePt,nameZh,values:[{pt,zh,image?}]}]，image=规格值实物图URL，最多3维
+  sizesJson        String         @default("[]")
+  categoryId       String
+  category         Category       @relation(fields: [categoryId], references: [id])
+  active           Boolean        @default(true)
+  featured         Boolean        @default(false)
+  salesCount       Int            @default(0)
+  ncm              String? // NF-e 税则号预留
+  noRestock        Boolean        @default(false) // 永久发放/退款不退货：退货退款后货品不回库（如低值品）
+  status           String         @default("active") // draft 草稿 | active 上架 | inactive 下架（active 布尔与 status 同步，前台只看 active）
+  brand            String         @default("") // 品牌（属性必填项同步）
+  images34Json     String         @default("[]") // 3:4 时尚图组（最多9张）
+  attributesJson   String         @default("{}") // 类目属性值 {fieldKey: value|[values]}
+  detailBlocksJson String         @default("[]") // 图文详情块 [{type:text|image,pt,zh,url}]
+  weightGrams      Int            @default(0) // 物流重量（克）
+  lengthCm         Float          @default(0)
+  widthCm          Float          @default(0)
+  heightCm         Float          @default(0)
+  freightTemplate  String         @default("correios-pac") // 运费模板 key
+  createdAt        DateTime       @default(now())
+  listings         AgentProduct[]
+  orderItems       OrderItem[]
+  reviews          Review[]
+  realLifePhotos   RealLifePhoto[]
+  variants         ProductVariant[]
+  stockMovements   StockMovement[]
+}
+
+model AgentProduct {
+  id         String       @id @default(cuid())
+  agentId    String
+  agent      AgentProfile @relation(fields: [agentId], references: [id])
+  productId  String
+  product    Product      @relation(fields: [productId], references: [id])
+  sellPrice  Float // 代理自定售价
+  promoPrice Float? // 限时折扣价
+  promoStart DateTime?
+  promoEnd   DateTime?
+  sort       Int          @default(0)
+  pinned     Boolean      @default(false)
+  // 代理素材工作室：专属封面/图集/视频/标题文案（与官网差异化）
+  customTitlePt String?
+  customTitleZh String?
+  customDescPt  String?
+  customDescZh  String?
+  customCover   String?
+  customImagesJson String @default("[]")
+  customVideoUrl String?
+  materialStatus String @default("approved") // approved | pending | rejected
+  materialRejectReason String?
+  active     Boolean      @default(true)
+  createdAt  DateTime     @default(now())
+
+  @@unique([agentId, productId])
+}
+
+model Order {
+  id            String       @id @default(cuid())
+  code          String       @unique // 订单号 PM2026XXXXXX
+  userId        String?
+  user          User?        @relation(fields: [userId], references: [id])
+  agentSlug     String? // 归因代理
+  customerName  String
+  customerEmail String
+  customerPhone String?
+  document      String? // CPF/CNPJ（开 NF-e 用）
+  addressJson   String // {cep,street,number,complement,district,city,uf}
+  subtotal      Float
+  freight       Float        @default(0)
+  discount      Float        @default(0)
+  total         Float
+  paymentMethod String // pix | card | boleto
+  installments  Int          @default(1)
+  paymentStatus String       @default("pending") // pending | paid | failed | refunded
+  paymentId     String? // Mercado Pago 支付ID
+  refundId      String? // Mercado Pago 退款ID（无此ID不得称MP退款成功）
+  refundStatus  String? // MP退款状态 pending|approved|refunded|processed|failed 等原文
+  refundAmount  Float? // MP实际退款金额
+  refundedAt    DateTime?
+  status        String       @default("created") // created|paid|shipped|delivered|cancelled|refunded
+  trackingCode  String?
+  carrier       String? // 物流商 correios|jadlog|loggi|total|outra
+  trackingUrl   String? // 发货后自动生成的跟踪链接
+  stockReserved Boolean      @default(false) // 下单预留库存（未付款）；支付确认后转正式扣减，取消/超时释放
+  reservedUntil DateTime? // 支付超时释放时限（默认30分钟，后台可配）
+  fundsFrozen   Boolean      @default(false) // 退款申请中资金冻结（未确认收货申请退款立即冻结）
+  frozenAmount  Float        @default(0) // 冻结金额（商家待结算/代理佣金）
+  shippedAt     DateTime?
+  deliveredAt   DateTime?
+  labelPrintedAt DateTime? // 面单已打印时间（发货流水线：开票→打单→发货，打单后进待发货）
+  couponCode    String?
+  channel       String? // 归因渠道 whatsapp|instagram|facebook|tiktok|google|direct
+  invoiceKey    String? // NF-e 44位访问键预留
+  clientRequestId String? @unique // 下单幂等键（客户端生成，重试返回原订单）
+  requestHash   String? // 幂等请求参数哈希（同键改参数拒绝）
+  quoteId       String? // 结账报价快照 ID（10分钟有效）
+  latePaymentStatus String @default("none") // none | refund_pending 迟到付款待人工退款 | refunded_manual 已人工退款
+  latePaymentId String? // 迟到付款的支付ID（超时释放后到账，不恢复订单）
+  latePaymentAmount Float?
+  latePaymentAt DateTime?
+  buyerIp String?
+  deviceId String?
+  paymentAccountHash String? // 支付账号哈希（刷单识别，不存卡号）
+  walletUsed Float @default(0) // 钱包抵扣金额
+  giftCardCode String? // 礼品卡抵扣卡号
+  giftCardUsed Float @default(0) // 礼品卡抵扣金额
+  flagHighValue Boolean @default(false) // 自动化：高额订单标记
+  draftCode String? // 来源草稿订单号
+  riskFlags String @default("") // self_purchase|same_device|same_ip|same_payment
+  deletedAt DateTime? // 后台软删除（回收站）：超管删除测试/无效订单，列表/统计默认不显示，可恢复；已付款已开票禁止删
+  deletedBy String? // 删除人（超管邮箱/姓名）
+  deleteReason String? // 删除原因（测试订单等）
+  customerHiddenAt DateTime? // 客户在「我的订单」删除已取消/已退款记录（仅隐藏，不影响后台/财务）
+  createdAt     DateTime     @default(now())
+  items         OrderItem[]
+  commissions   Commission[]
+  returns       ReturnRequest[]
+  trackingEvents TrackingEvent[]
+  invoices      Invoice[]
+}
+
+model OrderItem {
+  id        String  @id @default(cuid())
+  orderId   String
+  order     Order   @relation(fields: [orderId], references: [id])
+  productId String
+  product   Product @relation(fields: [productId], references: [id])
+  name      String
+  color     String?
+  size      String?
+  variantId String?
+  variant   ProductVariant? @relation(fields: [variantId], references: [id])
+  variantName String? // 规格快照，如 "5 pares · Preto / 5双装 · 黑色"
+  skuCode   String?
+  qty       Int
+  unitPrice Float
+}
+
+model Commission {
+  id        String       @id @default(cuid())
+  agentId   String
+  agent     AgentProfile @relation(fields: [agentId], references: [id])
+  orderId   String
+  order     Order        @relation(fields: [orderId], references: [id])
+  amount    Float
+  type      String       @default("sale") // sale 销售佣金 | team 团队佣金
+  note      String?
+  status    String       @default("pending") // pending | available | frozen 冻结 | withdrawn | reversed
+  frozenFrom String? // 冻结前状态，解冻时恢复
+  availableAt DateTime? // 可提现时间：签收+7天退货期后（到期懒触发转 available）
+  createdAt DateTime     @default(now())
+}
+
+model Withdrawal {
+  id        String       @id @default(cuid())
+  agentId   String
+  agent     AgentProfile @relation(fields: [agentId], references: [id])
+  amount    Float
+  pixKey    String
+  status    String       @default("pending") // pending | approved | paid | rejected
+  createdAt DateTime     @default(now())
+}
+
+model Coupon {
+  id         String        @id @default(cuid())
+  code       String        @unique
+  type       String        @default("percent") // percent | fixed
+  value      Float
+  minOrder   Float         @default(0)
+  active     Boolean       @default(true)
+  startsAt   DateTime?
+  expiresAt  DateTime?
+  usageLimit Int? // 总可用次数（空=不限）
+  usedCount  Int           @default(0)
+  agentId    String? // 代理自建券归属（空=商家券）
+  agent      AgentProfile? @relation(fields: [agentId], references: [id])
+  status     String        @default("approved") // approved | pending | rejected | disabled（商家审核）
+  festivalKey String? // 节日大促模板标识
+  createdAt  DateTime      @default(now())
+}
+
+// 代理/商家营销活动：满减、限时秒杀、组合套装
+model Promotion {
+  id             String        @id @default(cuid())
+  agentId        String? // 空=商家活动
+  agent          AgentProfile? @relation(fields: [agentId], references: [id])
+  type           String // full_reduction 满减 | flash 秒杀 | bundle 套装
+  titlePt        String
+  titleZh        String
+  threshold      Float         @default(0) // 满减门槛
+  discount       Float         @default(0) // 满减金额 / 秒杀折扣率(0-1)
+  bundlePrice    Float? // 套装价
+  productIdsJson String        @default("[]")
+  startsAt       DateTime?
+  endsAt         DateTime?
+  festivalKey    String? // 节日大促模板标识（代理同步参加按此匹配）
+  status         String        @default("pending") // pending | approved | rejected | disabled
+  createdAt      DateTime      @default(now())
+}
+
+// 代理店铺栏目装修
+model AgentStoreSection {
+  id        String       @id @default(cuid())
+  agentId   String
+  agent     AgentProfile @relation(fields: [agentId], references: [id])
+  type      String // banner | text | featured | coupon | reviews
+  titlePt   String       @default("")
+  titleZh   String       @default("")
+  contentPt String       @default("")
+  contentZh String       @default("")
+  imageUrl  String?
+  linkUrl   String?
+  sort      Int          @default(0)
+  visible   Boolean      @default(true)
+}
+
+// 价格变更历史
+model PriceHistory {
+  id        String       @id @default(cuid())
+  agentId   String
+  agent     AgentProfile @relation(fields: [agentId], references: [id])
+  productId String
+  oldPrice  Float
+  newPrice  Float
+  source    String       @default("manual") // manual | bulk_markup | promo
+  createdAt DateTime     @default(now())
+}
+
+// 推广链接点击统计
+model LinkClick {
+  id        String   @id @default(cuid())
+  agentSlug String
+  channel   String   @default("direct") // whatsapp|instagram|facebook|tiktok|google|direct
+  path      String   @default("/")
+  createdAt DateTime @default(now())
+}
+
+// 代理客户 CRM
+model AgentCustomer {
+  id             String       @id @default(cuid())
+  agentId        String
+  agent          AgentProfile @relation(fields: [agentId], references: [id])
+  name           String
+  email          String
+  phone          String?
+  tagsJson       String       @default("[]")
+  note           String       @default("")
+  orderCount     Int          @default(0)
+  totalSpent     Float        @default(0)
+  lastOrderAt    DateTime?
+  nextFollowUpAt DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@unique([agentId, email])
+}
+
+// 佣金结算单
+model Settlement {
+  id               String       @id @default(cuid())
+  agentId          String
+  agent            AgentProfile @relation(fields: [agentId], references: [id])
+  period           String // 2026-12
+  ordersCount      Int          @default(0)
+  salesAmount      Float        @default(0)
+  commissionAmount Float        @default(0)
+  status           String       @default("settled") // settled | paid
+  createdAt        DateTime     @default(now())
+
+  @@unique([agentId, period])
+}
+
+// 代理等级配置（商家后台维护）
+model AgentLevelConfig {
+  id             String @id @default(cuid())
+  level          String @unique // bronze | silver | gold
+  namePt         String
+  nameZh         String
+  commissionRate Float  @default(0.10)
+  teamRate       Float  @default(0.03) // 上级团队佣金率
+  minSales       Float  @default(0) // 升级门槛（累计销售额）
+  benefitsPt     String @default("")
+  benefitsZh     String @default("")
+}
+
+// 后台操作日志
+model OperationLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  actorRole String   @default("")
+  actorName String   @default("")
+  action    String
+  detail    String   @default("")
+  createdAt DateTime @default(now())
+}
+
+model Material {
+  id        String   @id @default(cuid())
+  titlePt   String
+  titleZh   String
+  type      String   @default("copy") // copy | image | video | poster
+  contentPt String   @default("")
+  contentZh String   @default("")
+  mediaUrl  String?
+  productId String?
+  dailyPick Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model HomepageSection {
+  id        String  @id @default(cuid())
+  type      String // hero | categories | featured | new | banner | agent | reviews
+  titlePt   String  @default("")
+  titleZh   String  @default("")
+  imageUrl  String?
+  linkUrl   String?
+  layout    String  @default("grid4")
+  categorySlug String? // type=category 时调用的类目 slug（首页展示该类目产品）
+  festivalKey String? // 节日横幅标识
+  videoUrl  String? // 视频卡片栏目 MP4/WebM
+  sort      Int     @default(0)
+  visible   Boolean @default(true)
+  draftJson String? // 草稿（发布后清空）
+}
+
+model SiteSetting {
+  id    String @id @default(cuid())
+  key   String @unique
+  value String @default("")
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id])
+  orderCode String?  // 已签收订单号（防刷评价）
+  agentSlug String?  // 来源代理店铺（评价归产品，官网与代理店同步展示）
+  author    String
+  rating    Int      @default(5)
+  comment   String
+  status    String   @default("visible") // visible | blocked 屏蔽后前台不显示且不计评分
+  pinned    Boolean  @default(false)
+  reply     String   @default("") // 商家回复
+  createdAt DateTime @default(now())
+}
+
+model TrainingArticle {
+  id      String @id @default(cuid())
+  titlePt String
+  titleZh String
+  bodyPt  String
+  bodyZh  String
+  sort    Int    @default(0)
+}
+
+model ContentSchedule {
+  id          String   @id @default(cuid())
+  title       String
+  channel     String // whatsapp | instagram | facebook | tiktok | google
+  contentPt   String   @default("")
+  contentZh   String   @default("")
+  mediaUrl    String?
+  productId   String?
+  agentSlug   String?
+  scheduledAt DateTime
+  status      String   @default("planned") // planned | published | cancelled
+  createdAt   DateTime @default(now())
+}
+
+// ===== 第一批迁移（旧系统 2.6.7）：多规格 SKU / 库存流水 / 退货售后 =====
+// 多规格 SKU：每组合独立价格（零售/供货/等级/限价）、库存、条码、封面
+model ProductVariant {
+  id               String   @id @default(cuid())
+  productId        String
+  product          Product  @relation(fields: [productId], references: [id])
+  skuCode          String   @unique // 如 MEIA01-05-PRETO
+  optionsJson      String   @default("[]") // [{dimPt,dimZh,valuePt,valueZh}]
+  optionsKey       String   // 组合唯一键（维度值葡语拼接）
+  namePt           String   @default("")
+  nameZh           String   @default("")
+  costPrice        Float @default(0) // 成本价（仅商家可见）
+  price            Float // 零售价（官网售价）
+  agentPrice       Float // 供货价（给代理拿货，青铜）
+  agentPriceSilver Float?
+  agentPriceGold   Float?
+  minSellPrice     Float?
+  stock            Int      @default(0)
+  lowStockAt       Int      @default(10) // 低库存预警阈值
+  barcode          String?
+  imageUrl         String?
+  weightGrams      Int?
+  active           Boolean  @default(true)
+  sort             Int      @default(0)
+  createdAt        DateTime @default(now())
+  agentPrices      AgentVariantPrice[]
+  orderItems       OrderItem[]
+  stockMovements   StockMovement[]
+  @@unique([productId, optionsKey])
+}
+// 代理按 SKU 铺货定价（无记录时按商品铺货价比例/零售价）
+model AgentVariantPrice {
+  id        String         @id @default(cuid())
+  agentId   String
+  agent     AgentProfile   @relation(fields: [agentId], references: [id])
+  variantId String
+  variant   ProductVariant @relation(fields: [variantId], references: [id])
+  sellPrice Float
+  active    Boolean        @default(true)
+  createdAt DateTime       @default(now())
+  @@unique([agentId, variantId])
+}
+// 库存流水：下单扣减/取消释放/退货回补/手工调整全记录
+model StockMovement {
+  id           String          @id @default(cuid())
+  productId    String
+  product      Product         @relation(fields: [productId], references: [id])
+  variantId    String?
+  variant      ProductVariant? @relation(fields: [variantId], references: [id])
+  delta        Int // 正=入库 负=出库
+  balanceAfter Int
+  reason       String // order | cancel | return_restock | manual | init
+  ref          String          @default("") // 订单号/退货单号/备注
+  createdAt    DateTime        @default(now())
+}
+// 退货售后单：申请→审核→寄回→质检→退款；质检通过才回补库存
+model ReturnRequest {
+  id           String    @id @default(cuid())
+  code         String    @unique // DV2026XXXXXX
+  orderId      String
+  order        Order     @relation(fields: [orderId], references: [id])
+  customerEmail String
+  reason       String    @default("") // 顾客补充说明
+  reasonCode   String    @default("outro") // arrependimento|qualidade|errado|danificado|tamanho|nao_entregue|outro
+  returnType   String    @default("return_refund") // return_refund 退货退款 | refund_only 仅退款
+  commissionDeducted Float @default(0) // 退款时实际扣回佣金
+  refundedAt   DateTime?
+  itemsJson    String    @default("[]") // [{orderItemId,name,qty,unitPrice,variantId}]
+  refundAmount Float     @default(0)
+  mpRefundId   String? // Mercado Pago 退款ID
+  mpRefundStatus String? // MP退款状态原文
+  refundMethod String    @default("original") // original 原路 | wallet 钱包余额
+  status       String    @default("requested") // requested|approved|rejected|returning|received|qc_passed|qc_failed|refunded
+  rejectReason String?
+  trackingCode String? // 寄回物流单号
+  qcNote       String?
+  restocked    Boolean   @default(false)
+  noRestock    Boolean   @default(false) // 永久发放/不回库：退款后库存不回补
+  noRestockReason String? // 不回库原因（低值品/卫生用品等）
+  fundsFrozen  Boolean   @default(false) // 申请时是否已冻结订单资金
+  frozenAmount Float     @default(0)
+  agentSlug    String? // 代理订单同步通知
+  resolution   String @default("refund") // refund 退款 | exchange 换货
+  reverseCode  String? // 逆向物流寄回码
+  reverseCarrier String?
+  reverseLabelUrl String?
+  exchangeOrderCode String? // 换货新订单号
+  exchangeStatus String @default("none") // none|awaiting_return|received|reshipped|done
+  exchangeNote String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+// 买家钱包提现到本人 Pix（商家审核后手动/接口打款；申请时冻结扣减，驳回/取消退回）
+model CustomerWithdrawal {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id])
+  email        String
+  amount       Float
+  pixKey       String
+  pixKeyType   String    @default("cpf") // cpf|cnpj|email|phone|random
+  document     String    // 申请时账户绑定的 CPF/CNPJ 快照（防欺诈核对）
+  documentType String    @default("cpf")
+  status       String    @default("pending") // pending|approved|paid|rejected|cancelled
+  rejectReason String?
+  reviewedAt   DateTime?
+  paidAt       DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+// 顾客钱包流水（退货退款入钱包）
+model WalletTransaction {
+  id        String   @id @default(cuid())
+  email     String
+  amount    Float // 正=入账
+  type      String   @default("return_refund")
+  ref       String   @default("")
+  createdAt DateTime @default(now())
+}
+// 站内通知（退货等事件同步代理/商家）
+model Notification {
+  id        String        @id @default(cuid())
+  agentId   String?
+  agent     AgentProfile? @relation(fields: [agentId], references: [id])
+  audience  String        @default("agent") // agent | admin | customer
+  userId    String?       // 买家/代理用户ID（站内通知中心归属）
+  email     String        @default("") // 收件邮箱（访客单也通知）
+  type      String        @default("") // order_paid|shipped|delivered|return_review|refund_done|withdrawal_paid...
+  link      String        @default("") // 点击跳转（订单详情等）
+  titlePt   String
+  titleZh   String
+  bodyPt    String        @default("")
+  bodyZh    String        @default("")
+  read      Boolean       @default(false)
+  createdAt DateTime      @default(now())
+}
+
+// 物流轨迹时间线：手动录入 / Correios API 同步 / 演示轨迹（source 标注来源）
+model TrackingEvent {
+  id        String   @id @default(cuid())
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id])
+  status    String   @default("in_transit") // posted|in_transit|out_for_delivery|delivered|exception
+  titlePt   String
+  titleZh   String   @default("")
+  location  String   @default("")
+  source    String   @default("manual") // manual 手动 | correios API同步 | demo 演示
+  eventAt   DateTime @default(now())
+  createdAt DateTime @default(now())
+}
+
+// 代理钱包流水：佣金入账/冻结/解冻/退款扣佣/已提现追偿负余额
+model AgentWalletTx {
+  id        String       @id @default(cuid())
+  agentId   String
+  agent     AgentProfile @relation(fields: [agentId], references: [id])
+  amount    Float // 正=入账 负=扣减/追偿
+  type      String // freeze | unfreeze | refund_deduct | recovery_debt
+  ref       String       @default("") // 订单号/退货单号
+  note      String       @default("")
+  createdAt DateTime     @default(now())
+}
+
+// 违规词库（商家后台维护）：中葡医疗宣称/绝对化/仿冒品牌/违禁品
+model BannedWord {
+  id         String   @id @default(cuid())
+  word       String   @unique
+  category   String   @default("geral") // medico 医疗宣称 | absoluto 绝对化 | marca 仿冒品牌 | proibido 违禁品
+  level      String   @default("block") // block 拦截 | warn 警告
+  suggestion String   @default("") // 改法提示
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+}
+// 违规拦截记录
+model ComplianceLog {
+  id        String   @id @default(cuid())
+  actorRole String   @default("") // admin | agent
+  actorName String   @default("")
+  scene     String   @default("") // product | store | promotion | material | schedule
+  wordsJson String   @default("[]")
+  excerpt   String   @default("")
+  action    String   @default("blocked") // blocked | warned
+  createdAt DateTime @default(now())
+}
+// 消费者数据权利申请（LGPD 查阅/更正/删除）
+model DataRequest {
+  id        String   @id @default(cuid())
+  type      String   @default("delete") // access | correct | delete
+  name      String   @default("")
+  email     String
+  detail    String   @default("")
+  status    String   @default("pending") // pending | done | rejected
+  createdAt DateTime @default(now())
+}
+
+// 结账报价快照：10分钟有效，价格/运费/折扣变化须重新报价确认
+model CheckoutQuote {
+  id         String   @id @default(cuid())
+  snapshotJson String // {items:[{productId,variantId,qty,unitPrice}],subtotal,freight,discount,total,method,couponCode,agentSlug}
+  total      Float
+  expiresAt  DateTime
+  usedOrderCode String? // 已用此报价下单的订单号（防一报价多单）
+  createdAt  DateTime @default(now())
+}
+// 登录失败记录（限流：同邮箱+IP 15分钟失败5次锁定15分钟）
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  email     String
+  ip        String   @default("")
+  success   Boolean  @default(false)
+  createdAt DateTime @default(now())
+  @@index([email, ip, createdAt])
+}
+
+// NF-e 电子发票：演示开票明确标注；真实开票需 CNPJ/IE/A1证书/SEFAZ 资质与会计确认
+model Invoice {
+  id          String   @id @default(cuid())
+  orderId     String
+  order       Order    @relation(fields: [orderId], references: [id])
+  number      String? // NF-e 号码
+  series      String   @default("1")
+  accessKey   String? // 44位访问键
+  status      String   @default("pending") // pending|issued 演示/正式已开|cancelled 已取消|corrected 已更正|failed
+  demo        Boolean  @default(true) // true=演示发票（未配置 SEFAZ）
+  issuerType  String   @default("headquarters") // headquarters 总部开票 | agent 代理CNPJ开票
+  issuerCnpj  String?
+  issuerName  String?
+  customerName String
+  customerDocument String?
+  amount      Float
+  itemsJson   String   @default("[]") // [{name,ncm,cfop,qty,unitPrice,total}]
+  cfop        String   @default("5102") // 州内销售默认，跨州6102（会计确认）
+  correctionNote String? // 更正说明（CC-e）
+  xmlData     String? // 导出 XML（演示为结构化示例，正式为 SEFAZ 授权 XML）
+  issuedAt    DateTime?
+  cancelledAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+// 佣金 RPA 凭证（个人代理：总部给消费者开 NF-e，佣金以 RPA 凭证结算）
+model CommissionReceipt {
+  id        String   @id @default(cuid())
+  agentId   String
+  orderId   String?
+  period    String // YYYY-MM
+  amount    Float
+  status    String   @default("issued") // issued|paid
+  note      String   @default("")
+  createdAt DateTime @default(now())
+}
+
+// 类目属性模板（Shopee 式动态属性）：后台可维护，发布页按类目加载
+model AttributeTemplate {
+  id         String   @id @default(cuid())
+  categorySlug String @unique // 类目 slug；generic=通用模板
+  namePt     String
+  nameZh     String
+  fieldsJson String   @default("[]") // [{key,labelPt,labelZh,type:select|multi|text|number,required,options:[{pt,zh}],max}]
+  updatedAt  DateTime @updatedAt
+}
+
+// AI 视频生成任务（代理专属版）：未配置服务商时演示生成并明确标注
+model AiVideoJob {
+  id          String   @id @default(cuid())
+  agentId     String
+  listingId   String
+  productId   String
+  style       String   @default("vendas") // vendas 口播带货 | cena 场景展示 | unboxing 开箱 | festival 节日促销
+  scriptPt    String   @default("") // 葡语口播文案
+  durationSec Int      @default(30)
+  status      String   @default("queued") // queued|processing|done|failed
+  demo        Boolean  @default(true) // true=未配置AI服务商的演示生成
+  provider    String   @default("demo")
+  videoUrl    String?
+  error       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// Newsletter 订阅（首页/页脚邮箱收集）
+model NewsletterSubscriber {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  lang      String   @default("pt")
+  source    String   @default("home")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model FreightTemplate {
+  id           String   @id @default(cuid())
+  key          String   @unique // correios-pac 等，产品 freightTemplate 引用
+  namePt       String
+  nameZh       String
+  freeAbove    Float    @default(99) // 满额包邮门槛，0=不包邮
+  fixedPrice   Float?   // 固定价（填了则不按地区/重量）
+  rulesJson    String   @default("[]") // [{cepFrom,cepTo,basePrice,perKg}] CEP首位区间+重量阶梯
+  agentMode    String   @default("buyer") // buyer买家付 | agent_subsidy代理补贴(从佣金扣) | free_above门槛包邮
+  agentFreeAbove Float  @default(0)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+}
+
+// 邮箱验证/找回密码一次性 token（只存哈希）
+model AuthToken {
+  id String @id @default(cuid())
+  userId String
+  email String
+  purpose String // verify_email | reset_password
+  tokenHash String @unique
+  expiresAt DateTime
+  usedAt DateTime?
+  createdAt DateTime @default(now())
+  @@index([email, purpose])
+}
+// 邮件发件箱：SMTP 未配置时后台可查演示链接；配置后真实发送并记录状态
+model EmailOutbox {
+  id String @id @default(cuid())
+  toEmail String
+  subject String
+  bodyHtml String
+  bodyText String @default("")
+  purpose String @default("general")
+  status String @default("queued") // queued|sent|failed|demo
+  error String?
+  demoLink String?
+  createdAt DateTime @default(now())
+  sentAt DateTime?
+}
+// 刷单/自购风险事件
+model RiskEvent {
+  id String @id @default(cuid())
+  agentId String?
+  agentSlug String?
+  orderCode String?
+  type String // self_purchase|same_device|same_ip|same_payment|velocity
+  score Int @default(0)
+  detail String @default("")
+  status String @default("open") // open|reviewed|penalized|dismissed
+  createdAt DateTime @default(now())
+}
+// 代理处罚日志
+model PenaltyLog {
+  id String @id @default(cuid())
+  agentId String
+  action String // warn|freeze|ban|unfreeze
+  reason String @default("")
+  operator String @default("admin")
+  createdAt DateTime @default(now())
+}
+
+// IN REAL LIFE 真人实拍墙：后台上传实拍图关联产品，审核通过才上首页
+model RealLifePhoto {
+  id        String   @id @default(cuid())
+  imageUrl  String
+  productId String?
+  product   Product? @relation(fields: [productId], references: [id])
+  author    String   @default("") // 拍摄者/顾客昵称，如 @maria.s
+  captionPt String   @default("")
+  captionZh String   @default("")
+  status    String   @default("pending") // pending 待审核 | approved 已上架 | hidden 已下架
+  sort      Int      @default(0)
+  createdAt DateTime @default(now())
+}
+
+
+// ===== 对照 Shopify/Nuvemshop/VTEX 后台补缺 =====
+// 弃购购物车：结账填邮箱/电话后未下单自动记录，邮件/WhatsApp 链接挽回
+model AbandonedCart {
+  id String @id @default(cuid())
+  token String @unique // 挽回链接 token
+  email String @default("")
+  phone String @default("")
+  name String @default("")
+  itemsJson String @default("[]") // [{productId,variantId,qty,name,price,slug,agentSlug}]
+  subtotal Float @default(0)
+  agentSlug String?
+  status String @default("open") // open | reminded | recovered | expired
+  remindCount Int @default(0)
+  lastRemindedAt DateTime?
+  recoveredOrderCode String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([email, status])
+}
+// 草稿订单：后台代下单，生成付款链接发客户，客户打开补地址付款转正式订单
+model DraftOrder {
+  id String @id @default(cuid())
+  code String @unique // DR2026XXXX
+  token String @unique // 付款链接 token
+  customerName String @default("")
+  customerEmail String @default("")
+  customerPhone String @default("")
+  itemsJson String @default("[]") // [{productId,variantId,qty,name,price}]
+  subtotal Float @default(0)
+  discount Float @default(0)
+  note String @default("")
+  agentSlug String?
+  status String @default("draft") // draft | sent | converted | cancelled | expired
+  orderCode String? // 转成的正式订单号
+  expiresAt DateTime?
+  createdBy String @default("admin")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+// 礼品卡：后台发行，结账抵扣，余额流水
+model GiftCard {
+  id String @id @default(cuid())
+  code String @unique // GIFT-XXXX-XXXX
+  initialBalance Float
+  balance Float
+  status String @default("active") // active | disabled | used
+  recipientName String @default("")
+  recipientEmail String @default("")
+  message String @default("")
+  expiresAt DateTime?
+  createdBy String @default("admin")
+  createdAt DateTime @default(now())
+  txs GiftCardTx[]
+}
+model GiftCardTx {
+  id String @id @default(cuid())
+  giftCardId String
+  giftCard GiftCard @relation(fields: [giftCardId], references: [id])
+  amount Float // 正=发行/充值/退回 负=抵扣
+  type String // issue | redeem | refund | adjust
+  ref String @default("") // 订单号
+  createdAt DateTime @default(now())
+}
+// 客户标签（商家 CRM 打标）
+model CustomerTag {
+  id String @id @default(cuid())
+  email String
+  tag String
+  createdAt DateTime @default(now())
+  @@unique([email, tag])
+  @@index([tag])
+}
+// 客户分群：按消费/订单数/标签/最近下单动态计算成员
+model CustomerSegment {
+  id String @id @default(cuid())
+  namePt String
+  nameZh String
+  minSpent Float @default(0) // 累计已付消费 >=
+  minOrders Int @default(0) // 已付订单数 >=
+  tag String @default("") // 含此标签（空=不限）
+  lastOrderDays Int @default(0) // 最近下单在 N 天内（0=不限）
+  active Boolean @default(true)
+  createdAt DateTime @default(now())
+}
+// 自动化规则（Shopify Flow 式）：低库存提醒/高额订单标记/超时未付提醒
+model AutomationRule {
+  id String @id @default(cuid())
+  key String @unique // low_stock | high_value | unpaid_timeout
+  namePt String
+  nameZh String
+  enabled Boolean @default(true)
+  threshold Float @default(0) // 低库存件数 / 高额金额 / 未付超时分钟
+  lastRunAt DateTime?
+  updatedAt DateTime @updatedAt
+}
+model AutomationLog {
+  id String @id @default(cuid())
+  ruleKey String
+  detail String @default("")
+  ref String @default("") // 产品/订单号
+  createdAt DateTime @default(now())
+  @@index([ruleKey, createdAt])
+}
