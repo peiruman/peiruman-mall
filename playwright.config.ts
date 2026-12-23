@@ -6,6 +6,8 @@ const sandboxChromium = "/opt/hatch/bin/hatch-chromium-sandbox";
 const executablePath = process.env.CHROMIUM_PATH || (fs.existsSync(sandboxChromium) ? sandboxChromium : undefined);
 export default defineConfig({
   testDir: "./tests/e2e",
+  // UX 巡检（94页）单独运行：npx playwright test ux-inspection --config 后去掉此忽略；默认回归不跑
+  testIgnore: process.env.UX_INSPECTION ? [] : ["**/ux-inspection.spec.ts"],
   timeout: 90_000,
   expect: { timeout: 15_000 },
   fullyParallel: false,

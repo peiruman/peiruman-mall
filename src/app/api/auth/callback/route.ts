@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { db, getSettings } from "@/lib/db";
+import { db, getSettings, saveSetting } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/pricing";
 import crypto from "crypto";
@@ -52,9 +52,9 @@ async function notifyAdmin(ok: boolean, detailZh: string, detailPt: string) {
   }).catch(() => {});
 }
 
-async function saveSetting(key: string, value: string) {
+async function saveSocialSetting(key: string, value: string) {
   if (!value) return;
-  await db.siteSetting.upsert({ where: { key }, update: { value }, create: { key, value } });
+  await saveSetting(key, value); // 密钥类键自动加密落库（lib/db saveSetting）
 }
 
 function redirectUri(req: Request, s: Record<string, string>) {
@@ -200,9 +200,9 @@ async function exchangeCode(req: Request, code: string) {
       <a class="btn" href="/admin/configuracoes">回商家后台</a>`, 502);
   }
 
-  await saveSetting("metaSystemUserToken", token);
-  await saveSetting("metaTokenSavedAt", new Date().toISOString());
-  if (expiresIn > 0) await saveSetting("metaTokenExpiresAt", new Date(Date.now() + expiresIn * 1000).toISOString());
+  await saveSocialSetting("metaSystemUserToken", token);
+  await saveSocialSetting("metaTokenSavedAt", new Date().toISOString());
+  if (expiresIn > 0) await saveSocialSetting("metaTokenExpiresAt", new Date(Date.now() + expiresIn * 1000).toISOString());
 
   // 顺带拉取主页 Token + Instagram 商业账号 ID（失败不影响主令牌已保存）
   const saved: string[] = ["Meta 系统用户令牌（永不过期）已保存"];
@@ -216,12 +216,12 @@ async function exchangeCode(req: Request, code: string) {
     const pages: any[] = Array.isArray(data?.data) ? data.data : [];
     const page0 = pages.find(p => p.instagram_business_account?.id) || pages[0];
     if (page0) {
-      await saveSetting("facebookPageId", String(page0.id || ""));
-      if (page0.access_token) { await saveSetting("facebookPageToken", String(page0.access_token)); saved.push(`Facebook 主页 Token 已保存（${page0.name || page0.id}）`); }
+      await saveSocialSetting("facebookPageId", String(page0.id || ""));
+      if (page0.access_token) { await saveSocialSetting("facebookPageToken", String(page0.access_token)); saved.push(`Facebook 主页 Token 已保存（${page0.name || page0.id}）`); }
       const ig = page0.instagram_business_account;
       if (ig?.id) {
-        await saveSetting("instagramAccountId", String(ig.id));
-        if (ig.username) await saveSetting("instagramUsername", String(ig.username));
+        await saveSocialSetting("instagramAccountId", String(ig.id));
+        if (ig.username) await saveSocialSetting("instagramUsername", String(ig.username));
         saved.push(`Instagram 商业账号 ID 已保存${ig.username ? `（@${ig.username}）` : ""}`);
       } else {
         saved.push("未发现绑定的 Instagram 商业账号：请确认 IG 已转商业账号并绑定到 Facebook 主页");

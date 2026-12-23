@@ -1,7 +1,8 @@
 // 运营/财务报表共用口径（看板、财务报表页、CSV 导出共用，避免各算各的）。
 // 利润口径：已付款订单（status=paid/shipped/delivered）订单总额 total（折扣后、含运费）
 //   − 商品成本 Σ qty×costPrice（优先 ProductVariant.costPrice，为 0/缺失时回退 Product.costPrice；
-//     两者都为 0 视为「无成本数据」，该件成本按 0 计并计入覆盖率分母，利润为高估估算）
+//     两者都为 0 视为「无成本数据」并计入覆盖率分母；成本覆盖率 <100% 时利润不展示数字，
+//     统一标「待完善成本」（profitDisplay=null），禁止按 0 成本展示虚假利润，补齐成本后自动恢复）
 //   − 代理佣金（该订单 Commission 合计，含 pending/available/frozen/withdrawn 与负数 recovery，
 //     不含已冲回 reversed）。
 // 未扣除：Mercado Pago 手续费、实际运费支出、税费、退款（退款单不计入销售额，单独统计）。
@@ -47,11 +48,15 @@ export async function paidOrderFinancials(since?: Date): Promise<OrderFinancial[
 
 export interface FinancialSummary {
   orders: number; sales: number; cost: number; commission: number; profit: number;
+  // 展示用利润：成本覆盖率 <100% 时为 null（UI/报表/导出显示「待完善成本」，不显示数字）；
+  // profit 原始值仅供内部口径核对，不得直接展示/导出。
+  profitDisplay: number | null; costComplete: boolean;
   agentSales: number; selfSales: number; items: number; costKnownItems: number;
   costCoverage: number; // 0-1，有成本数据的件数占比
 }
 export function sumFinancials(rows: OrderFinancial[]): FinancialSummary {
   const s: FinancialSummary = { orders: rows.length, sales: 0, cost: 0, commission: 0, profit: 0,
+    profitDisplay: 0, costComplete: true,
     agentSales: 0, selfSales: 0, items: 0, costKnownItems: 0, costCoverage: 1 };
   for (const r of rows) {
     s.sales += r.total; s.cost += r.cost; s.commission += r.commission; s.profit += r.profit;
@@ -59,6 +64,8 @@ export function sumFinancials(rows: OrderFinancial[]): FinancialSummary {
     s.items += r.items; s.costKnownItems += r.costKnownItems;
   }
   s.costCoverage = s.items ? s.costKnownItems / s.items : 1;
+  s.costComplete = s.costKnownItems >= s.items;
+  s.profitDisplay = s.costComplete ? s.profit : null;
   return s;
 }
 
@@ -93,4 +100,5 @@ export async function periodFinancials(granularity: "day" | "month", periods: nu
 }
 
 export const PROFIT_NOTE =
-  "利润口径：已付款订单总额（折扣后含运费）− 商品成本（规格/产品 costPrice）− 代理佣金（不含已冲回）；未扣 MP 手续费、实际运费与税费。成本价为 0 的商品视为无成本数据，利润会高估，请看成本覆盖率。";
+  "利润口径：已付款订单总额（折扣后含运费）− 商品成本（规格/产品 costPrice）− 代理佣金（不含已冲回）；未扣 MP 手续费、实际运费与税费。成本覆盖率未达 100% 时不展示利润数字，标「待完善成本」，补齐商品成本价后自动恢复。";
+export const PROFIT_PENDING_LABEL = "待完善成本";

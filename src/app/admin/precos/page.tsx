@@ -9,7 +9,7 @@ export default async function AdminPricing() {
   const [products, levels, settings] = await Promise.all([
     db.product.findMany({ orderBy: { createdAt: "desc" } }),
     db.agentLevelConfig.findMany({ orderBy: { commissionRate: "asc" } }),
-    db.siteSetting.findMany()]);
+    db.siteSetting.findMany({ where: { key: { in: ["agentCouponAutoApprove", "agentPromoAutoApprove"] } } })]); // 只取需要的非密钥键，不全表拉设置
   const get = (k: string) => settings.find(s => s.key === k)?.value || "";
   return (
     <div className="space-y-6">

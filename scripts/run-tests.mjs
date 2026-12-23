@@ -39,7 +39,12 @@ try {
     if (Date.now() > deadline) throw new Error("服务启动超时");
     await new Promise(r => setTimeout(r, 1000));
   }
-  if (!e2eOnly) { const r = spawnSync("node", ["tests/core/core.test.mjs"], { stdio: "inherit", env, cwd: root }); code = r.status || 0; }
+  if (!e2eOnly) {
+    const r = spawnSync("node", ["tests/core/core.test.mjs"], { stdio: "inherit", env, cwd: root }); code = r.status || 0;
+    // A 阶段并发/资金/隔离/对账/第三方异常/性能冒烟（core 后、同一临时库运行；钱包 mock 路径，真实资金未测标注见文件头）
+    const a = spawnSync("node", ["tests/core/stage-a.test.mjs"], { stdio: "inherit", env, cwd: root });
+    if (!code) code = a.status || 0;
+  }
   if (!code && !coreOnly) {
     const r = spawnSync("npx", ["playwright", "test"], { stdio: "inherit", env, cwd: root });
     code = r.status || 0;

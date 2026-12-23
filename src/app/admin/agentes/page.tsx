@@ -11,7 +11,7 @@ import { requirePermission } from "@/lib/adminGuard";
 export const dynamic = "force-dynamic";
 export default async function AdminAgents({ searchParams }: { searchParams: any }) {
   await requirePermission("agents"); // 服务端权限守卫：无 agents 权限不查数据、跳回看板
-  const allAgents = await db.agentProfile.findMany({ include: { user: true, listings: true, commissions: true, identityDocument: { select: { id: true, mimeType: true, backMime: true, cartaoCnpjMime: true, contratoSocialMime: true } }, channels: true }, orderBy: { createdAt: "desc" } });
+  const allAgents = await db.agentProfile.findMany({ include: { user: true, listings: true, commissions: true, identityDocument: { select: { id: true, mimeType: true, backMime: true, cartaoCnpjMime: true, contratoSocialMime: true, selfieMime: true } }, channels: true }, orderBy: { createdAt: "desc" } });
   const agents = allAgents.filter(a => (!searchParams.status || a.status === searchParams.status)
     && (!searchParams.identity || a.identityStatus === searchParams.identity)
     && (!searchParams.face || a.faceStatus === searchParams.face)

@@ -3,7 +3,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission, logOp } from "@/lib/pricing";
-import { periodFinancials, PROFIT_NOTE } from "@/lib/financeReport";
+import { periodFinancials, PROFIT_NOTE, PROFIT_PENDING_LABEL } from "@/lib/financeReport";
 import { csvText } from "@/lib/csv";
 
 export async function GET(req: Request) {
@@ -24,7 +24,8 @@ export async function GET(req: Request) {
       ["periodo/期间", "pedidos_pagos/已付款订单", "vendas/销售额", "custo/商品成本",
        "comissao/代理佣金", "lucro/利润", "vendas_agentes/代理销售额", "vendas_loja/自营销售额",
        "reembolsos/退款单数", "valor_reembolsado/退款金额", "cobertura_custo/成本覆盖率%"],
-      ...rows.map(r => [r.period, r.orders, n2(r.sales), n2(r.cost), n2(r.commission), n2(r.profit),
+      ...rows.map(r => [r.period, r.orders, n2(r.sales), n2(r.cost), n2(r.commission),
+        r.profitDisplay === null ? PROFIT_PENDING_LABEL : n2(r.profitDisplay),
         n2(r.agentSales), n2(r.selfSales), r.refunds, n2(r.refundAmount),
         (r.costCoverage * 100).toFixed(1)]),
       [`# ${PROFIT_NOTE}`],
@@ -32,5 +33,7 @@ export async function GET(req: Request) {
     return new Response(csv, { headers: { "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="peiruman-lucro-${granularity}-${rows[0]?.period || ""}_${rows[rows.length - 1]?.period || ""}.csv"` } });
   }
-  return NextResponse.json({ ok: true, granularity, note: PROFIT_NOTE, rows });
+  // JSON 同样不下发未全覆盖期的利润数字（原始 profit 置 null，只留 profitDisplay 口径）
+  return NextResponse.json({ ok: true, granularity, note: PROFIT_NOTE,
+    rows: rows.map(r => ({ ...r, profit: r.profitDisplay })) });
 }

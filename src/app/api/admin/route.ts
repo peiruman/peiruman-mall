@@ -1,9 +1,9 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
-import { db, getSettings } from "@/lib/db";
+import { db, getSettings, saveSetting } from "@/lib/db";
 import { getCurrentUser, hashPassword } from "@/lib/auth";
 import { validatePassword } from "@/lib/password";
-import { hasPermission, logOp } from "@/lib/pricing";
+import { hasPermission, logOp, PERMISSIONS, ACTION_PERMISSIONS, actionPermLabel } from "@/lib/pricing";
 import { specCombos, optionsKey, variantName, skuFromOptions, adjustStock, notifyAgentBySlug } from "@/lib/inventory";
 import { resolveTrackingUrl, syncTracking, addDemoTracking, correiosConfigured, ALL_CARRIER_KEYS } from "@/lib/logistics";
 import { unfreezeOrderFunds, deductCommissionOnRefund } from "@/lib/funds";
@@ -15,7 +15,7 @@ import { releaseReservation, restoreOrderWalletGift } from "@/lib/reservations";
 import { softDeleteOrder, restoreDeletedOrder } from "@/lib/orderDelete";
 import { guardCompliance, checkCompliance } from "@/lib/compliance";
 import { notifyCustomer, notifyPerson } from "@/lib/notify";
-import { sendMail, mailTemplate, mailConfig, mailDiagnostics, explainMailError, sendVerificationEmail, sendPasswordResetEmail, mailFailureMessage } from "@/lib/mail";
+import { sendMail, mailTemplate, mailConfig, mailDiagnostics, explainMailError, sendVerificationEmail, sendPasswordResetEmail, mailFailureMessage, createAuthToken, siteBase } from "@/lib/mail";
 import { scheduleCommissionAvailability, promoteMatureCommissions } from "@/lib/rules";
 import { festivalByKey, festivalPeriod } from "@/lib/festivals";
 import { issueInvoice, maybeAutoIssue, cancelOneInvoice, cancelInvoicesForRefund } from "@/lib/invoice";
@@ -139,6 +139,19 @@ async function sendCustomerLink(user: any, target: any, kind: "verify" | "reset"
   return { ok: true, message: kind === "verify" ? `✓ 验证链接已发到 ${target.email}` : `✓ 重置密码链接已发到 ${target.email}（2小时有效）` };
 }
 
+// 员工激活链接（R-A06）：一次性、48 小时有效，复用 AuthToken（只存哈希、发新废旧、原子消费）。
+// 链接只在本次响应里返回给超级管理员当场转交员工，绝不落日志/发件箱/通知。
+const STAFF_ACTIVATION_HOURS = 48;
+async function issueStaffActivation(actor: any, target: { id: string; email: string }, forcedReset = false) {
+  const raw = await createAuthToken(target.id, target.email, "staff_activation", STAFF_ACTIVATION_HOURS);
+  const activationLink = `${await siteBase()}/conta/recuperar?token=${raw}`;
+  await logOp(actor, "admin.adminUser.activationLink",
+    `${target.email} forcedReset=${forcedReset} expires=${STAFF_ACTIVATION_HOURS}h`); // 只记邮箱与有效期，不记链接
+  return { activationLink, activationExpiresAt: new Date(Date.now() + STAFF_ACTIVATION_HOURS * 3600e3).toISOString() };
+}
+// 随机不可用密码：激活前账号无法用任何已知密码登录（管理员也不知道）
+const unusablePasswordHash = () => hashPassword(crypto.randomBytes(32).toString("hex"));
+
 // 商家后台通用接口：action 分发，全部要求 admin 登录
 export async function POST(req: Request) {
   const user = await getCurrentUser();
@@ -155,6 +168,12 @@ export async function POST(req: Request) {
   const need = permOf(b.action || "");
   if (need && !hasPermission(user, need))
     return NextResponse.json({ error: "Sem permissão para esta função / 无此功能权限" }, { status: 403 });
+  // 动作级权限（R-A07）：批量/资金动作在模块权限之外再校验，拒绝也记审计日志
+  const requireAction = async (perm: string) => {
+    if (hasPermission(user, perm)) return null;
+    await logOp(user, "admin.permission.denied", `${b.action} need=${perm}`);
+    return NextResponse.json({ error: `Sem permissão para esta ação / 无「${actionPermLabel(perm)}」动作权限，请超级管理员在员工子账号里单独授权`, code: "ACTION_PERMISSION_DENIED", perm }, { status: 403 });
+  };
   try {
     switch (b.action) {
       case "product.save": {
@@ -337,6 +356,7 @@ export async function POST(req: Request) {
         const before = await orderWithInvoices(b.id);
         if (!before) return NextResponse.json({ error: "Pedido não encontrado" }, { status: 404 });
         if ((before as any).deletedAt) return NextResponse.json({ error: "Pedido na lixeira / 订单在回收站，请先恢复再操作" }, { status: 400 });
+        if (b.status === "refunded") { const deniedR = await requireAction("action:refund"); if (deniedR) return deniedR; }
         // 状态跳转校验：防跳状态/逆状态（终态不可改）
         const ORDER_FLOW: Record<string, string[]> = { created: ["paid", "cancelled"], paid: ["shipped", "refunded"],
           shipped: ["delivered", "refunded"], delivered: ["refunded"], cancelled: [], refunded: [] };
@@ -541,19 +561,23 @@ export async function POST(req: Request) {
         await db.agentProfile.update({ where: { id: b.id }, data: { sslStatus: b.sslStatus } });
         await logOp(user, "admin.agent.domain.ssl", `${b.id} -> ${b.sslStatus}`); break; }
       case "withdrawal.review": {
+        const deniedW = await requireAction("action:withdrawalReview"); if (deniedW) return deniedW;
         const r = await reviewAgentWithdrawal(user, b.id, b.status);
         if (!r.ok) return NextResponse.json({ error: r.error }, { status: 400 });
         break;
       }
-      case "withdrawal.bulkReview":
-        return bulkReviewWithdrawals(user, "agent", b.ids, b.status, b.reason);
+      case "withdrawal.bulkReview": {
+        const deniedW = await requireAction("action:withdrawalReview"); if (deniedW) return deniedW;
+        return bulkReviewWithdrawals(user, "agent", b.ids, b.status, b.reason); }
       case "customerWithdrawal.review": {
+        const deniedW = await requireAction("action:withdrawalReview"); if (deniedW) return deniedW;
         const r = await reviewCustomerWithdrawal(user, b.id, b.status, b.reason);
         if (!r.ok) return NextResponse.json({ error: r.error }, { status: 400 });
         break;
       }
-      case "customerWithdrawal.bulkReview":
-        return bulkReviewWithdrawals(user, "customer", b.ids, b.status, b.reason);
+      case "customerWithdrawal.bulkReview": {
+        const deniedW = await requireAction("action:withdrawalReview"); if (deniedW) return deniedW;
+        return bulkReviewWithdrawals(user, "customer", b.ids, b.status, b.reason); }
       case "coupon.save": {
         const d = b.data;
         if (!(parseFloat(d.value) > 0) || (d.type === "percent" && parseFloat(d.value) > 100)) return NextResponse.json({ error: "Valor do cupom inválido / 优惠券面额无效" }, { status: 400 });
@@ -683,7 +707,7 @@ export async function POST(req: Request) {
         for (const [key, raw] of Object.entries(b.data as Record<string, string>)) {
           if (String(raw) === "__SET__" || SECRET_KEY.test(key) || !SETTINGS_WHITELIST.has(key)) continue;
           const value = key === "theme" ? normalizeTheme(String(raw)) : raw; // 主题白名单
-          await db.siteSetting.upsert({ where: { key }, update: { value: String(value) }, create: { key, value: String(value) } });
+          await saveSetting(key, String(value));
           savedKeys.push(key);
         }
         await logOp(user, "admin.settings.save", savedKeys.join(",")); break; }
@@ -699,7 +723,7 @@ export async function POST(req: Request) {
           const v = b.data?.[key];
           if (v === undefined || v === "" || v === "__SET__") continue;
           const value = v === "CLEAR" ? "" : String(v);
-          await db.siteSetting.upsert({ where: { key }, update: { value }, create: { key, value } });
+          await saveSetting(key, value);
           saved.push(key);
         }
         await logOp(user, "admin.secrets.save", saved.join(",")); // 只记键名，不记值
@@ -757,27 +781,52 @@ export async function POST(req: Request) {
         if (!claimedS.count) return NextResponse.json({ error: "Status já alterado / 结算单状态已被更改，请刷新" }, { status: 409 });
         await logOp(user, "admin.settlement.review", `${curS.id} ${curS.period} settled->paid R$${curS.commissionAmount}`);
         break; }
-      case "adminUser.save": { // 角色权限：创建/编辑商家子账号
-        const d = b.data;
+      case "adminUser.save": { // 角色权限：创建/编辑商家子账号（R-A06：管理员不再设初始密码）
+        const d = b.data || {};
         if (user.adminRole && user.adminRole !== "super") return NextResponse.json({ error: "只有超级管理员能管理员工账号" }, { status: 403 });
-        if (d.id === user.id && d.adminRole && d.adminRole !== user.adminRole) return NextResponse.json({ error: "不能修改自己的角色" }, { status: 400 });
-        if (d.password) { const pw = validatePassword(d.password);
-          if (!pw.ok) return NextResponse.json({ error: pw.error, code: "WEAK_PASSWORD" }, { status: 400 }); }
-        const perms = JSON.stringify(d.permissions || []);
-        if (d.id) await db.user.update({ where: { id: d.id }, data: { name: d.name, adminRole: d.adminRole || "operator", permissionsJson: perms,
-          ...(d.password ? { passwordHash: hashPassword(d.password), tokenVersion: { increment: 1 },
-            ...(d.id !== user.id ? { mustChangePassword: true } : {}) } : {}) } });
-        else {
-          const email = String(d.email || "").trim().toLowerCase();
-          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
-            return NextResponse.json({ error: "E-mail inválido / 员工邮箱格式不对" }, { status: 400 });
-          if (!d.password) return NextResponse.json({ error: "Senha inicial obrigatória / 新建员工必须设置初始密码（至少8位含字母数字，首次登录强制修改）" }, { status: 400 });
-          if (await db.user.findUnique({ where: { email } }))
-            return NextResponse.json({ error: "E-mail já cadastrado" }, { status: 400 });
-          await db.user.create({ data: { email, name: d.name, role: "admin", adminRole: d.adminRole || "operator",
-            permissionsJson: perms, passwordHash: hashPassword(d.password), mustChangePassword: true } });
+        if (d.password) return NextResponse.json({ error: "管理员不能再为员工设置密码：新建员工凭一次性激活链接自己设密码；存量员工点「强制重置」发激活链接 / Senha inicial não é mais definida pelo admin", code: "STAFF_PASSWORD_BY_ACTIVATION" }, { status: 400 });
+        const knownPerms = new Set<string>([...PERMISSIONS.map(x => x[0]), ...ACTION_PERMISSIONS.map(x => x[0])]);
+        const perms = JSON.stringify([...new Set((Array.isArray(d.permissions) ? d.permissions : []).map(String).filter((x: string) => knownPerms.has(x)))]);
+        if (d.id) {
+          const targetU = await db.user.findUnique({ where: { id: d.id } });
+          if (!targetU || targetU.role !== "admin") return NextResponse.json({ error: "员工账号不存在" }, { status: 404 });
+          const adminRole = ["super", "operator", "support", "marketing", "finance"].includes(d.adminRole) ? d.adminRole : (targetU.adminRole || "super");
+          if (d.id === user.id && adminRole !== (user.adminRole || "super")) return NextResponse.json({ error: "不能修改自己的角色" }, { status: 400 });
+          await db.user.update({ where: { id: d.id }, data: { name: String(d.name || targetU.name), adminRole, permissionsJson: perms } });
+          await logOp(user, "admin.adminUser.save", targetU.email);
+          return NextResponse.json({ ok: true });
         }
-        await logOp(user, "admin.adminUser.save", String(d.email || d.id || "").toLowerCase()); break; }
+        const email = String(d.email || "").trim().toLowerCase();
+        const name = String(d.name || "").trim();
+        if (!name) return NextResponse.json({ error: "Informe o nome / 请填写员工姓名" }, { status: 400 });
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+          return NextResponse.json({ error: "E-mail inválido / 员工邮箱格式不对" }, { status: 400 });
+        if (await db.user.findUnique({ where: { email } }))
+          return NextResponse.json({ error: "E-mail já cadastrado / 该邮箱已注册" }, { status: 400 });
+        const adminRole = ["super", "operator", "support", "marketing", "finance"].includes(d.adminRole) ? d.adminRole : "operator";
+        const created = await db.user.create({ data: { email, name, role: "admin", adminRole,
+          permissionsJson: perms, passwordHash: unusablePasswordHash(), mustChangePassword: false,
+          staffActivationPending: true } });
+        await logOp(user, "admin.adminUser.save", email);
+        const activation = await issueStaffActivation(user, created);
+        return NextResponse.json({ ok: true, user: { id: created.id, email, name, adminRole }, ...activation,
+          message: `员工账号已创建。把激活链接通过安全渠道发给 ${name}，本人打开链接自己设置密码（链接一次性、48 小时有效，只显示这一次）。` }); }
+      case "adminUser.activationLink": { // 重发激活链接 / 存量员工强制重置：旧密码与旧会话立即失效
+        if (user.adminRole && user.adminRole !== "super") return NextResponse.json({ error: "只有超级管理员能发员工激活链接" }, { status: 403 });
+        if (b.id === user.id) return NextResponse.json({ error: "不能对自己发激活链接，请在账号安全里改密码" }, { status: 400 });
+        const targetU = await db.user.findUnique({ where: { id: String(b.id || "") } });
+        if (!targetU || targetU.role !== "admin") return NextResponse.json({ error: "员工账号不存在" }, { status: 404 });
+        const forcedReset = !targetU.staffActivationPending;
+        await db.$transaction([
+          db.user.update({ where: { id: targetU.id }, data: { passwordHash: unusablePasswordHash(),
+            staffActivationPending: true, mustChangePassword: false, tokenVersion: { increment: 1 } } }),
+          db.authToken.updateMany({ where: { userId: targetU.id, purpose: "reset_password", usedAt: null }, data: { usedAt: new Date() } }),
+        ]);
+        const activation = await issueStaffActivation(user, targetU, forcedReset);
+        return NextResponse.json({ ok: true, ...activation,
+          message: forcedReset
+            ? `已强制重置 ${targetU.email}：旧密码和已登录会话立即失效。把新激活链接发给本人设置新密码（一次性、48 小时有效，只显示这一次）。`
+            : `已重发激活链接给 ${targetU.email}（旧链接失效；新链接一次性、48 小时有效，只显示这一次）。` }); }
       case "adminUser.delete": {
         if (user.adminRole && user.adminRole !== "super")
           return NextResponse.json({ error: "只有超级管理员能删除员工账号" }, { status: 403 });
@@ -841,6 +890,7 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: true, balanceAfter: m?.balanceAfter });
       }
       case "return.review": { // 退货状态流转：审核/收到/质检/退款（质检通过才回补，退款冲佣金并通知代理）
+        if (b.status === "refunded") { const deniedR = await requireAction("action:refund"); if (deniedR) return deniedR; }
         const r = await db.returnRequest.findUnique({ where: { id: b.id }, include: { order: true } });
         if (!r) return NextResponse.json({ error: "Devolução não encontrada" }, { status: 404 });
         const next = b.status;
@@ -1026,7 +1076,7 @@ export async function POST(req: Request) {
           const v = b.data?.[key];
           if (v === undefined || v === "") continue;
           const value = v === "CLEAR" ? "" : String(v);
-          await db.siteSetting.upsert({ where: { key }, update: { value }, create: { key, value } });
+          await saveSetting(key, value);
         }
         await logOp(user, "admin.payment.save", `mode=${b.data?.mpMode || ""}`);
         break;
@@ -1043,7 +1093,7 @@ export async function POST(req: Request) {
           const account = { mpAccountId: String(d.id || ""), mpAccountName: d.nickname || d.first_name || "",
             mpAccountEmail: d.email || "", mpAccountSite: d.site_id || "" };
           for (const [key, value] of Object.entries(account))
-            await db.siteSetting.upsert({ where: { key }, update: { value }, create: { key, value } });
+            await saveSetting(key, value);
           await logOp(user, "admin.payment.test", `${cfg.mode} ${account.mpAccountEmail}`);
           return NextResponse.json({ ok: true, bound: true, mode: cfg.mode, account,
             message: cfg.mode === "live" ? "连接成功：正式收款中" : "连接成功：已绑定（测试模式），切正式密钥+正式模式后真实收款" });
@@ -1055,12 +1105,13 @@ export async function POST(req: Request) {
           const v = b.data?.[key];
           if (v === undefined || v === "") continue;
           const value = v === "CLEAR" ? "" : String(v);
-          await db.siteSetting.upsert({ where: { key }, update: { value }, create: { key, value } });
+          await saveSetting(key, value);
         }
         await logOp(user, "admin.logistics.save", "");
         break;
       }
       case "order.latePayment.resolve": { // 迟到付款真退款（调 MP 成功才标记，不恢复订单；旧版只标记假成功）
+        const deniedR = await requireAction("action:refund"); if (deniedR) return deniedR;
         const o = await db.order.findUnique({ where: { id: b.id } });
         if (!o || o.latePaymentStatus !== "refund_pending") return NextResponse.json({ error: "Sem pagamento tardio pendente / 无待处理迟到付款" }, { status: 400 });
         const amt = o.latePaymentAmount || o.total;
@@ -1085,6 +1136,7 @@ export async function POST(req: Request) {
         await logOp(user, "admin.agent.pixKey.review", `${target.slug} -> ${b.status}`); break; }
       // ===== 批量操作 =====
       case "order.bulkConfirmPaid": { // 批量确认收款（仅待付款单）
+        const deniedB = await requireAction("action:bulkConfirmPaid"); if (deniedB) return deniedB;
         let done = 0; const failed: any[] = [];
         for (const id of b.ids || []) {
           const o = await db.order.findUnique({ where: { id } });
@@ -1124,7 +1176,7 @@ export async function POST(req: Request) {
           labelUrl: printable.length ? `/etiquetas?ids=${printable.join(",")}` : null }); }
       case "order.pipeline.skipInvoice": { // 跳过开票开关：开启后已付款订单可直接打单发货
         const value = b.enabled ? "1" : "0";
-        await db.siteSetting.upsert({ where: { key: "shipSkipInvoice" }, update: { value }, create: { key: "shipSkipInvoice", value } });
+        await saveSetting("shipSkipInvoice", value);
         await logOp(user, "admin.order.pipeline.skipInvoice", value);
         return NextResponse.json({ ok: true, shipSkipInvoice: !!b.enabled }); }
       case "order.bulkShip": { // 流水线③批量发货：统一物流商 + 逐单单号（须已开票并打单，不能跳步）
@@ -1158,6 +1210,7 @@ export async function POST(req: Request) {
         await logOp(user, "admin.order.bulkShip", `${carrier} ${done} ok ${failed.length} fail`);
         return NextResponse.json({ ok: true, done, failed }); }
       case "order.bulkCancel": { // 批量取消（仅未付款单，释放预留）
+        const deniedB = await requireAction("action:bulkCancel"); if (deniedB) return deniedB;
         let done = 0; const failed: any[] = [];
         for (const id of b.ids || []) {
           const o = await db.order.findUnique({ where: { id } });
@@ -1174,7 +1227,8 @@ export async function POST(req: Request) {
         const r = await softDeleteOrder(user, String(b.id || ""), String(b.reason || ""));
         if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status });
         return NextResponse.json({ ok: true, code: r.code, message: `订单 ${r.code} 已移入回收站，可在「回收站」恢复` }); }
-      case "order.bulkDelete": { // 批量软删除（仅超管，逐单校验拦截原因）
+      case "order.bulkDelete": { // 批量软删除（动作权限 + 仅超管硬规则，逐单校验财务拦截原因）
+        const deniedB = await requireAction("action:bulkDelete"); if (deniedB) return deniedB;
         const ids: string[] = ([...new Set((Array.isArray(b.ids) ? b.ids : []).map((x: any) => String(x)).filter((x: string) => !!x))] as string[]).slice(0, 200);
         if (!ids.length) return NextResponse.json({ error: "未勾选订单" }, { status: 400 });
         let done = 0; const failed: any[] = [];
@@ -1193,6 +1247,7 @@ export async function POST(req: Request) {
         await logOp(user, "admin.product.bulkActive", `${r.count} -> ${!!b.active}`);
         return NextResponse.json({ ok: true, done: r.count }); }
       case "product.bulkDelete": { // 产品批量删除：有订单只下架，无订单级联删除
+        const deniedB = await requireAction("action:bulkDelete"); if (deniedB) return deniedB;
         const ids = ([...new Set((b.ids || []).map((x: any) => String(x)).filter(Boolean))] as string[]).slice(0, 500);
         let deleted = 0, deactivated = 0; const failed: any[] = [];
         for (const id of ids) {
@@ -1333,7 +1388,7 @@ export async function POST(req: Request) {
           "faceProvider", "faceEndpoint", "faceApiKey", "faceThreshold"];
         for (const key of keys) { const v = b.data?.[key]; if (v === undefined || v === "") continue;
           const value = v === "CLEAR" ? "" : String(v);
-          await db.siteSetting.upsert({ where: { key }, update: { value }, create: { key, value } }); }
+          await saveSetting(key, value); }
         await logOp(user, "admin.nfe.save", ""); break; }
       case "return.exchange.ship": { // 换货：质检后发新货，生成换货订单（0元）并扣库存
         const r = await db.returnRequest.findUnique({ where: { id: b.id }, include: { order: { include: { items: true } } } });
@@ -1382,7 +1437,7 @@ export async function POST(req: Request) {
         const keys = ["smtpHost","smtpPort","smtpUser","smtpPassword","smtpFrom","smtpSecure","cdnBaseUrl","taxRegime","taxRatePercent","simplesBracket"];
         for (const key of keys) { const v = b.data?.[key]; if (v === undefined || v === "") continue;
           const value = v === "CLEAR" ? "" : String(v);
-          await db.siteSetting.upsert({ where: { key }, update: { value }, create: { key, value } }); }
+          await saveSetting(key, value); }
         await logOp(user, "admin.infra.save", ""); break; }
       case "realLife.save": { // IN REAL LIFE 实拍墙：新增/编辑（上传图+关联产品），默认待审核
         const d = b.data || {};

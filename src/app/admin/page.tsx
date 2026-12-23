@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { brl } from "@/lib/utils";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/pricing";
-import { paidOrderFinancials, sumFinancials, spDay, spMonth, PROFIT_NOTE } from "@/lib/financeReport";
+import { paidOrderFinancials, sumFinancials, spDay, spMonth, PROFIT_NOTE, PROFIT_PENDING_LABEL } from "@/lib/financeReport";
 export const dynamic = "force-dynamic";
 export default async function Dashboard() {
   const user = await getCurrentUser(); // layout 已守卫 admin；利润等财务指标再按 finance 权限点决定是否展示
@@ -40,7 +40,7 @@ export default async function Dashboard() {
     ["今日订单", orders.filter(o => spDay(o.createdAt) === today).length, `/admin/pedidos?from=${today}&to=${today}`],
     ["今日营业额（已付款）", brl(todayFin.sales), `/admin/pedidos?from=${today}&to=${today}`],
     ["本月营业额（已付款）", brl(month.sales), `/admin/pedidos?from=${thisMonth}-01&to=${today}`],
-    ...(canFinance ? [["本月利润（估算）", brl(month.profit), "/admin/relatorios#lucro"] as [string, any, string]] : []),
+    ...(canFinance ? [["本月利润（估算）", month.profitDisplay === null ? `${PROFIT_PENDING_LABEL}（覆盖 ${(month.costCoverage * 100).toFixed(0)}%）` : brl(month.profitDisplay), "/admin/relatorios#lucro"] as [string, any, string]] : []),
     ["代理销售额（累计）", `${brl(all.agentSales)} · 占${agentShare}%`, "/admin/relatorios#agentes"],
     ["自营销售额（累计）", brl(all.selfSales), "/admin/pedidos?source=self"],
     ["客单价（已付款）", brl(all.orders ? all.sales / all.orders : 0), "/admin/pedidos?status=paid"],
@@ -65,7 +65,7 @@ export default async function Dashboard() {
         {cards.map(([k, v, href]) => <a key={k} href={href} className="pm-stat block hover:ring-2 hover:ring-emerald-500 transition cursor-pointer" title="点击查看筛选列表"><div className="k">{k} ›</div><div className="v">{v}</div></a>)}
       </div>
       {canFinance && <p className="mt-3 text-xs text-gray-400">{PROFIT_NOTE}
-        本月成本覆盖率 {(month.costCoverage * 100).toFixed(0)}%{month.costCoverage < 1 ? "（未全覆盖，利润高估）" : ""}。
+        本月成本覆盖率 {(month.costCoverage * 100).toFixed(0)}%{month.costCoverage < 1 ? "（未全覆盖，利润不展示，待完善成本）" : ""}。
         明细见 <a className="text-brand font-bold" href="/admin/relatorios#lucro">利润报表</a>。</p>}
       <section className="mt-6 border rounded-3xl p-5 bg-white">
         <h2 className="font-black text-lg">最近30天趋势 <span className="text-xs text-gray-400 font-normal">上：销售额（已付款）· 下：订单量 · 点柱子看当日订单</span></h2>

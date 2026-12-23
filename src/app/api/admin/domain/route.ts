@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import dns from "dns/promises";
-import { db, getSettings } from "@/lib/db";
+import { getSettings, saveSetting } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/pricing";
 export const dynamic = "force-dynamic";
@@ -13,7 +13,7 @@ function validDomain(d: string) {
 }
 async function saveSettings(data: Record<string, string>) {
   for (const [key, value] of Object.entries(data))
-    await db.siteSetting.upsert({ where: { key }, update: { value }, create: { key, value } });
+    await saveSetting(key, value);
 }
 
 // 商家域名绑定：保存主域名/站点URL、DNS 解析检测、HTTPS 状态检测

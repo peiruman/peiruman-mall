@@ -48,13 +48,36 @@ export const ROLE_LABELS: Record<string, string> = {
   super: "超级管理员（老板）", operator: "运营（上传产品/订单/代理）",
   marketing: "营销（活动/素材/产品）", finance: "财务（对账/提现）", support: "客服（订单/售后/评价）",
 };
+// 动作级权限（R-A07）：批量/资金类动作在模块权限之外再分动作授权，服务端逐动作校验。
+// 存储：与模块权限同在 permissionsJson 追加项里（action:xxx），员工页可逐项勾选追加；
+// 角色默认见 ROLE_ACTION_PERMISSIONS，超级管理员全有。默认从严：
+// 批量确认收款/提现审核=财务，批量删除=无角色默认（仅超管或单独授权），退款=财务+客服。
+export const ACTION_PERMISSIONS = [
+  ["action:bulkConfirmPaid", "批量确认收款", "Confirmar pagamentos em lote"],
+  ["action:bulkDelete", "批量删除（订单/商品）", "Excluir em lote"],
+  ["action:bulkCancel", "批量取消订单", "Cancelar pedidos em lote"],
+  ["action:refund", "退款执行（单笔/批量）", "Executar reembolso"],
+  ["action:bulkPrice", "批量改价", "Reajuste de preços em massa"],
+  ["action:withdrawalReview", "提现审核（单笔/批量）", "Revisar saques"],
+] as const;
+export const ROLE_ACTION_PERMISSIONS: Record<string, string[]> = {
+  super: ACTION_PERMISSIONS.map(p => p[0]),
+  operator: ["action:bulkCancel", "action:bulkPrice"],
+  marketing: ["action:bulkPrice"],
+  finance: ["action:bulkConfirmPaid", "action:bulkCancel", "action:refund", "action:withdrawalReview"],
+  support: ["action:bulkCancel", "action:refund"],
+};
 export function hasPermission(user: any, perm: string): boolean {
   if (!user || user.role !== "admin") return false;
   if (!user.adminRole || user.adminRole === "super") return true;
   let extra: string[] = [];
   try { extra = JSON.parse(user.permissionsJson || "[]"); } catch {}
+  if (perm.startsWith("action:"))
+    return (ROLE_ACTION_PERMISSIONS[user.adminRole] || []).includes(perm) || extra.includes(perm);
   return (ROLE_PERMISSIONS[user.adminRole] || []).includes(perm) || extra.includes(perm);
 }
+export const actionPermLabel = (perm: string) =>
+  ACTION_PERMISSIONS.find(p => p[0] === perm)?.[1] || perm;
 export const CHANNELS = ["whatsapp", "instagram", "facebook", "tiktok", "google", "direct"] as const;
 export function channelLabel(c: string, zh: boolean) {
   const map: Record<string, [string, string]> = {

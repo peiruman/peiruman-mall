@@ -28,7 +28,7 @@ test("顾客注册全流程（验证码+CPF）", async ({ page }) => {
   await page.getByPlaceholder(/算出答案/).fill(String(ans));
   await page.waitForTimeout(2200); // 防机器人填表时长
   await page.locator("form button").last().click();
-  await expect.poll(async () => page.evaluate(async () => (await (await fetch("/api/auth/me")).json()).user?.role), { timeout: 20_000 }).toBe("customer");
+  await expect.poll(async () => page.evaluate(async () => (await (await fetch("/api/auth/me")).json()).user?.role).catch(() => null), { timeout: 20_000 }).toBe("customer");
   const me = await page.evaluate(async () => (await fetch("/api/auth/me")).json());
   expect(me.user?.role).toBe("customer");
 });

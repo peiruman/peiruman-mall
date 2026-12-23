@@ -255,20 +255,40 @@ export function LevelForm({ cfg }: any) {
   );
 }
 
+// 激活链接只显示一次的展示块（创建/重发/强制重置共用）：关掉即无法再看，只能重发
+function ActivationLinkBox({ link, message, onClose }: any) {
+  const [copied, setCopied] = useState(false);
+  if (!link) return null;
+  return (
+    <div className="border border-amber-300 bg-amber-50 rounded-2xl p-3 space-y-2 text-sm">
+      <p className="font-bold text-amber-900">{message || "激活链接（只显示这一次）"}</p>
+      <p className="text-xs text-amber-800">链接一次性、48 小时有效。复制后通过安全渠道（当面/私聊）发给员工本人设置密码，不要发群里。关闭后无法再查看，过期或丢失在员工列表点「重发激活链接」。</p>
+      <div className="flex flex-wrap gap-2 items-center">
+        <code className="flex-1 min-w-[220px] break-all bg-white border rounded-xl px-3 py-2 text-xs">{link}</code>
+        <button type="button" className={btn} onClick={async () => {
+          try { await navigator.clipboard.writeText(link); setCopied(true); } catch {}
+        }}>{copied ? "已复制 ✓" : "复制链接"}</button>
+        <button type="button" className={ghost} onClick={onClose}>我已转交，关闭</button>
+      </div>
+    </div>
+  );
+}
+
 export function AdminUserForm({ permissions }: any) {
   const router = useRouter();
-  const [f, setF] = useState<any>({ name: "", email: "", password: "", adminRole: "operator", permissions: [] as string[] });
+  const [f, setF] = useState<any>({ name: "", email: "", adminRole: "operator", permissions: [] as string[] });
+  const [activation, setActivation] = useState<any>(null);
   const set = (k: string, v: any) => setF({ ...f, [k]: v });
   const toggle = (p: string) => set("permissions", f.permissions.includes(p) ? f.permissions.filter((x: string) => x !== p) : [...f.permissions, p]);
   return (
     <form className="border rounded-2xl p-4 bg-white space-y-3" onSubmit={async e => {
-      e.preventDefault(); const d = await callApi("/api/admin", { action: "adminUser.save", data: f }); if (d.ok) router.refresh();
+      e.preventDefault(); const d = await callApi("/api/admin", { action: "adminUser.save", data: f });
+      if (d.ok) { setActivation(d); setF({ name: "", email: "", adminRole: "operator", permissions: [] }); router.refresh(); }
     }}>
       <div className="font-bold">新增员工子账号</div>
-      <div className="grid sm:grid-cols-4 gap-2 text-sm">
+      <div className="grid sm:grid-cols-3 gap-2 text-sm">
         <input required className={input} placeholder="姓名" value={f.name} onChange={e => set("name", e.target.value)} />
         <input required type="email" className={input} placeholder="邮箱" value={f.email} onChange={e => set("email", e.target.value)} />
-        <input className={input} placeholder="初始密码（空=peiruman123）" value={f.password} onChange={e => set("password", e.target.value)} />
         <select className={input} value={f.adminRole} onChange={e => set("adminRole", e.target.value)}>
           <option value="operator">运营（上传产品/订单/代理）</option><option value="support">客服（订单/售后/评价）</option>
           <option value="marketing">营销（活动/素材/产品）</option><option value="finance">财务（对账/提现）</option>
@@ -279,8 +299,30 @@ export function AdminUserForm({ permissions }: any) {
         <button type="button" key={key} onClick={() => toggle(key)}
           className={`px-3 py-1 rounded-full border text-xs ${f.permissions.includes(key) ? "bg-brand text-white border-brand" : ""}`}>+{zhLabel}</button>))}
       </div>
-      <p className="text-xs text-gray-400">角色自带权限，点选为额外追加权限。员工登录地址与你相同：前台「我的账户」用邮箱+初始密码登录，登录后进后台改自己的密码。</p>
-      <button className={btn}>创建账号</button>
+      <p className="text-xs text-gray-400">角色自带模块权限，点选为额外追加（含「批量确认收款/批量删除/退款/提现审核」等动作级权限，不点选则按角色默认）。
+        不再设置初始密码：创建后生成一次性激活链接，员工本人打开链接自己设置密码再登录。</p>
+      <button className={btn}>创建账号并生成激活链接</button>
+      <ActivationLinkBox link={activation?.activationLink} message={activation?.message} onClose={() => setActivation(null)} />
     </form>
+  );
+}
+
+// 存量员工强制重置 / 重发激活链接（员工列表每行）
+export function AdminUserActivationBtn({ userId, pending }: any) {
+  const router = useRouter();
+  const [activation, setActivation] = useState<any>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <span className="inline-flex flex-col gap-2">
+      <button type="button" disabled={busy} className="text-sm border rounded-full px-3 py-1 bg-white hover:bg-neutral-100 disabled:opacity-50"
+        onClick={async () => {
+          if (!pending && !confirm("强制重置该员工密码？旧密码和已登录会话立即失效，员工须凭新激活链接重新设置密码。")) return;
+          setBusy(true);
+          const d = await callApi("/api/admin", { action: "adminUser.activationLink", id: userId });
+          setBusy(false);
+          if (d.ok) { setActivation(d); router.refresh(); }
+        }}>{pending ? "重发激活链接" : "强制重置（发激活链接）"}</button>
+      <ActivationLinkBox link={activation?.activationLink} message={activation?.message} onClose={() => setActivation(null)} />
+    </span>
   );
 }

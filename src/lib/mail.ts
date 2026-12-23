@@ -1,5 +1,5 @@
 // 邮件体系：SMTP 配置（后台设置 smtpHost/smtpPort/smtpUser/smtpPassword/smtpFrom 或 .env SMTP_*）
-// 未配置时写入 EmailOutbox 演示发件箱，后台可查链接，明确标注不冒充已发送。
+// 未配置时只在 EmailOutbox 记元数据并标注演示未真发；正文/令牌链接一律不落库（R-A10）。
 import crypto from "crypto";
 import net from "net";
 import tls from "tls";
@@ -144,19 +144,23 @@ function smtpSend(cfg: any, to: string, subject: string, html: string): Promise<
     })().catch(fail);
   });
 }
+// 含一次性令牌/持票链接的敏感用途：重置/验证/激活链接、弃购挽回、草稿付款、礼品卡码。
+// 这些链接绝不落发件箱、绝不回传调用方（防低权限后台账号读发件箱提权/冒领）。
+const SENSITIVE_MAIL_PURPOSES = new Set(["reset_password", "verify_email", "staff_activation",
+  "abandoned_cart", "draft_order", "gift_card"]);
 export async function sendMail(to: string, subject: string, html: string, purpose = "general", demoLink?: string) {
   const cfg = await mailConfig();
-  // 安全：正文/demoLink（含重置/验证令牌）仅在 SMTP 完全未配置的演示模式落库，
-  // 供系统管理员在风控页查看；已配置 SMTP 时从创建起就不存正文与链接，
-  // 防止低权限后台账号从发件箱读到他人重置链接提权。
+  // 安全（R-A10）：邮件正文与 demoLink 一律不落库（无论 SMTP 是否配置）。
+  // 正文常含重置/验证令牌或持票付款链接，落库即等于给能看发件箱的员工发提权链接；
+  // 发件箱只留收件人/主题/用途/状态/错误等元数据供排查。存量已落库的由迁移脚本清除。
   const demoMode = !cfg.host;
   const row = await db.emailOutbox.create({ data: { toEmail: to.toLowerCase(), subject,
-    bodyHtml: demoMode ? html : "", bodyText: demoMode ? html.replace(/<[^>]+>/g, " ") : "",
-    purpose, demoLink: demoMode ? (demoLink || null) : null, status: "queued" } });
+    bodyHtml: "", bodyText: "", purpose, demoLink: null, status: "queued" } });
   if (demoMode) {
-    await db.emailOutbox.update({ where: { id: row.id }, data: { status: "demo", error: "SMTP não configurado / SMTP 未配置，演示发件箱" } });
+    await db.emailOutbox.update({ where: { id: row.id }, data: { status: "demo", error: "SMTP não configurado / SMTP 未配置，邮件未真发" } });
     console.warn(`[mail] demo (SMTP未配置) to=${to} purpose=${purpose}`);
-    return { ok: true, demo: true, id: row.id, demoLink };
+    // 敏感用途不回传链接；非敏感演示链接只回给本次调用方（如后台草稿订单当场展示），不落库不进日志
+    return { ok: true, demo: true, id: row.id, demoLink: SENSITIVE_MAIL_PURPOSES.has(purpose) ? undefined : demoLink };
   }
   if (!cfg.user || !cfg.password) {
     const error = "SMTP conta/senha vazia / SMTP 账号或密码未填（Resend 账号填 resend，密码填 API Key）";

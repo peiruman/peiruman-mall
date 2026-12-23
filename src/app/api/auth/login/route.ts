@@ -29,6 +29,8 @@ export async function POST(req: Request) {
     await db.loginAttempt.create({ data: { email, ip, success: false } }).catch(() => {});
     return NextResponse.json({ error: `E-mail ou senha incorretos / 邮箱或密码错误（还可尝试 ${leftAfterFail} 次）` }, { status: 401 });
   }
+  if ((user as any).staffActivationPending)
+    return NextResponse.json({ error: "Conta aguardando ativação / 账号待激活，请用超级管理员发的一次性激活链接设置密码后再登录", code: "STAFF_ACTIVATION_PENDING" }, { status: 403 });
   if ((user as any).disabledAt)
     return NextResponse.json({ error: "Conta desativada. Fale com o suporte. / 账号已被禁用，请联系客服", code: "ACCOUNT_DISABLED" }, { status: 403 });
   // TOTP 双重验证（仅已启用的账号，默认关闭）：密码正确后校验。未带验证码只提示输入，

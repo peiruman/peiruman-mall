@@ -51,12 +51,18 @@ export default function AdminAgentReview({ agent }: any) {
         <div className="flex flex-wrap gap-2 items-center"><b>人脸认证</b>
           <span className="font-bold">{agent.faceStatus || "none"}</span>
           <span>比对分数：{agent.faceScore ?? "-"}</span><span>活体：{agent.livenessResult || "-"}</span>
-          <span>服务商：{agent.faceProvider || "未配置（人工）"}</span>
+          <span>服务商：{!agent.faceProvider || agent.faceProvider === "manual" ? "人工审核（第三方活体未接入）" : agent.faceProvider}</span>
           {agent.biometricConsentAt && <span className="text-xs text-gray-500">LGPD同意 {new Date(agent.biometricConsentAt).toLocaleDateString()}</span>}</div>
         {agent.faceRejectReason && <p className="text-red-600">驳回原因：{agent.faceRejectReason}</p>}
         <div className="flex gap-3 flex-wrap">
-          <figure className="text-center"><img src={`/api/admin/identity-image?id=${agent.id}`} alt="证件照" className="w-36 h-44 object-cover rounded-xl border bg-white" /><figcaption className="text-xs mt-1">{agent.documentType === "cnpj" ? "法人证件正面" : "证件正面"}</figcaption></figure>
-          <figure className="text-center"><img src={`/api/admin/identity-image?id=${agent.id}&type=selfie`} alt="人脸自拍" className="w-36 h-44 object-cover rounded-xl border bg-white" /><figcaption className="text-xs mt-1">人脸自拍（双照对照）</figcaption></figure>
+          <figure className="text-center w-36">{agent.identityDocument?.mimeType
+            ? <img src={`/api/admin/identity-image?id=${agent.id}`} alt="证件照" className="w-36 h-44 object-cover rounded-xl border bg-white" />
+            : <div className="flex h-44 items-center justify-center rounded-xl border border-red-200 bg-red-50 text-red-600 font-bold">未上传</div>}
+            <figcaption className="text-xs mt-1">{agent.documentType === "cnpj" ? "法人证件正面" : "证件正面"}</figcaption></figure>
+          <figure className="text-center w-36">{agent.identityDocument?.selfieMime
+            ? <img src={`/api/admin/identity-image?id=${agent.id}&type=selfie`} alt="人脸自拍" className="w-36 h-44 object-cover rounded-xl border bg-white" />
+            : <div className="flex h-44 items-center justify-center rounded-xl border border-red-200 bg-red-50 text-red-600 font-bold">未上传</div>}
+            <figcaption className="text-xs mt-1">人脸自拍（双照对照）</figcaption></figure>
         </div>
         <div className="flex flex-wrap gap-2">
           <input className="border rounded-full px-3 py-1 text-sm w-28" placeholder="比对分数" value={faceScore} onChange={e => setFaceScore(e.target.value)} />

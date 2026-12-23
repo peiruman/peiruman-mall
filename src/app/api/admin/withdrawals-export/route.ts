@@ -51,6 +51,11 @@ async function handle(type: string, ids: string[], status: string, q: string) {
   const user = await getCurrentUser();
   if (!user || user.role !== "admin" || !hasPermission(user, "finance"))
     return new Response("Sem permissão / 无财务权限", { status: 403 });
+  // 打款清单含 Pix 键+CPF/CNPJ 明文：财务模块之外再要提现审核动作权限（R-A07）
+  if (!hasPermission(user, "action:withdrawalReview")) {
+    await logOp(user, "admin.permission.denied", "withdrawals.export need=action:withdrawalReview");
+    return new Response("Sem permissão / 无「提现审核」动作权限，不能导出 Pix 打款清单", { status: 403 });
+  }
   const csv = await buildCsv(user, ["agent", "customer"].includes(type) ? type : "all",
     [...new Set(ids.map(String).filter(Boolean))].slice(0, 1000),
     ["pending", "approved", "paid", "rejected", "cancelled"].includes(status) ? status : "", q || "");

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { decryptSettingValue, encryptField, decryptField } from "@/lib/fieldCrypto";
 import { getCurrentUser, verifyPassword } from "@/lib/auth";
 import { checkPrice, levelCost, logPrice, logOp } from "@/lib/pricing";
 import { variantFloor } from "@/lib/inventory";
@@ -172,7 +173,7 @@ export async function POST(req: Request) {
         const guard = await guardCompliance({ texts: [scriptPt], scene: "ai-video", actorRole: "agent", actorName: agent.storeName, agentSlug: agent.slug });
         if (!guard.ok) return NextResponse.json({ error: guard.error, hits: guard.hits }, { status: 400 });
         const settings = Object.fromEntries((await db.siteSetting.findMany({
-          where: { key: { in: ["aiVideoEndpoint", "aiVideoApiKey"] } } })).map(x => [x.key, x.value]));
+          where: { key: { in: ["aiVideoEndpoint", "aiVideoApiKey"] } } })).map(x => [x.key, decryptSettingValue(x.key, x.value)]));
         const endpoint = settings.aiVideoEndpoint || process.env.AI_VIDEO_ENDPOINT || "";
         const apiKey = settings.aiVideoApiKey || process.env.AI_VIDEO_API_KEY || "";
         const configured = !!(endpoint && apiKey && isSafeExternalUrl(endpoint));
@@ -222,7 +223,7 @@ export async function POST(req: Request) {
         { const q = await aiQuotaGate(agent); if (q) return NextResponse.json({ error: q, code: "PLAN_QUOTA" }, { status: 403 }); }
         const r = needApproved(); if (r) return r;
         const settings = Object.fromEntries((await db.siteSetting.findMany({
-          where: { key: { in: ["aiImageEndpoint", "aiImageApiKey"] } } })).map(x => [x.key, x.value]));
+          where: { key: { in: ["aiImageEndpoint", "aiImageApiKey"] } } })).map(x => [x.key, decryptSettingValue(x.key, x.value)]));
         const endpoint = settings.aiImageEndpoint || process.env.AI_IMAGE_ENDPOINT || "";
         const apiKey = settings.aiImageApiKey || process.env.AI_IMAGE_API_KEY || "";
         if (!endpoint || !apiKey || !isSafeExternalUrl(endpoint)) return NextResponse.json({ ok: true, demo: true,
@@ -400,10 +401,13 @@ export async function POST(req: Request) {
           document: doc.digits, documentType: doc.type, identityStatus: "pending",
           identityRejectReason: null, identitySubmittedAt: new Date(), identityReviewedAt: null,
           applicationDraftJson: null, applicationStep: 5, draftUpdatedAt: null } });
-        const docData = { fileName: String(b.identityImageName || "documento").slice(0, 120), mimeType: image.mimeType!, imageData: b.identityImageData,
-          backData: b.identityBackData, backMime: back.mimeType!,
-          cartaoCnpjData: doc.type === "cnpj" ? b.cartaoCnpjData : null, cartaoCnpjMime: cartao?.mimeType || null,
-          contratoSocialData: doc.type === "cnpj" ? b.contratoSocialData : null, contratoSocialMime: contrato?.mimeType || null };
+        // 证件图片 AES-GCM 加密落库（AAD 绑定代理+字段），审核查看时透明解密
+        const encDoc = (field: string, v: any) => v ? encryptField(String(v), `identity:${agent.id}:${field}`) : null;
+        const docData = { fileName: String(b.identityImageName || "documento").slice(0, 120), mimeType: image.mimeType!,
+          imageData: encDoc("imageData", b.identityImageData)!,
+          backData: encDoc("backData", b.identityBackData), backMime: back.mimeType!,
+          cartaoCnpjData: doc.type === "cnpj" ? encDoc("cartaoCnpjData", b.cartaoCnpjData) : null, cartaoCnpjMime: cartao?.mimeType || null,
+          contratoSocialData: doc.type === "cnpj" ? encDoc("contratoSocialData", b.contratoSocialData) : null, contratoSocialMime: contrato?.mimeType || null };
         await db.identityDocument.upsert({ where: { agentId: agent.id }, update: docData, create: { agentId: agent.id, ...docData } });
         await logOp(user, "agent.identity.submit", doc.type || "");
         break;
@@ -487,8 +491,8 @@ export async function POST(req: Request) {
         // 无自勾活体步骤：未接入服务商=人工对照审核；接入后由服务商系统自动判定活体
         const doc = await db.identityDocument.findUnique({ where: { agentId: agent.id } });
         if (!doc) return NextResponse.json({ error: "Envie primeiro o documento / 请先提交证件照片再做人脸比对" }, { status: 400 });
-        await db.identityDocument.update({ where: { agentId: agent.id }, data: { selfieData: b.selfieData, selfieMime: img.mimeType } });
-        const result: any = await verifyFaceWithProvider(b.selfieData, doc.imageData, agent.document);
+        await db.identityDocument.update({ where: { agentId: agent.id }, data: { selfieData: encryptField(b.selfieData, `identity:${agent.id}:selfieData`), selfieMime: img.mimeType } });
+        const result: any = await verifyFaceWithProvider(b.selfieData, decryptField(doc.imageData, `identity:${agent.id}:imageData`), agent.document);
         const now = new Date();
         if (result.mode === "provider" && result.passed) {
           await db.agentProfile.update({ where: { id: agent.id }, data: { faceStatus: "passed", faceScore: result.score,

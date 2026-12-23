@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { encryptField } from "@/lib/fieldCrypto";
 import { hashPassword, createToken, setAuthCookie } from "@/lib/auth";
 import { validateDocument, validateIdentityImage } from "@/lib/identity";
 import { ruleSettings } from "@/lib/rules";
@@ -86,7 +87,7 @@ export async function POST(req: Request) {
       status: "pending", agreementVersion: rules.agreementVersion, agreementAcceptedAt: new Date(), invitedById: parent?.id || null, inviteCode: `PM-${user.id.slice(0, 6).toUpperCase()}` } });
     await db.identityDocument.create({ data: {
       agentId: profile.id, fileName: String(b.identityImageName || "documento").slice(0, 120),
-      mimeType: image.mimeType!, imageData: b.identityImageData } });
+      mimeType: image.mimeType!, imageData: encryptField(b.identityImageData, `identity:${profile.id}:imageData`) } }); // 证件图加密落库
   }
   // 验证邮件：失败/演示模式必须明确告知用户，不再静默吞错假装已发送
   let mailResult: { ok: boolean; demo?: boolean } = { ok: false };

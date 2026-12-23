@@ -145,6 +145,7 @@ export default function OrderManager({ orders, zh = true, readOnly = false, init
           <button className="border rounded-full px-3 py-1.5 font-bold bg-white" onClick={() => setSel(new Set(list.filter((o: any) => !sel.has(o.id)).map((o: any) => o.id)))}>{zh ? "反选" : "Inverter"}</button>
           <button className="border rounded-full px-3 py-1.5 bg-white" onClick={() => setSel(new Set())}>{zh ? "清空" : "Limpar"}</button>
           <button disabled={!sel.size} className="bg-brand text-white rounded-full px-4 py-1.5 font-bold disabled:opacity-50" onClick={async () => {
+            if (!confirm(zh ? `批量确认所选 ${sel.size} 单已收款？确认后订单变为已付款，请先核对实际到账。` : `Confirmar pagamento de ${sel.size} pedidos?`)) return;
             const d = await callApi("/api/admin", { action: "order.bulkConfirmPaid", ids: [...sel] });
             if (d.ok) { setBulkMsg(zh ? `批量确认收款成功 ${d.done}，失败 ${d.failed.length}` : `${d.done} confirmados`); router.refresh(); } }}>{zh ? "批量确认收款" : "Confirmar pagamentos"}</button>
           <button disabled={!sel.size} className="border border-red-300 text-red-600 rounded-full px-4 py-1.5 font-bold bg-white disabled:opacity-50" onClick={async () => {

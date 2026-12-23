@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
-import { hasPermission, logOp } from "@/lib/pricing";
+import { hasPermission, logOp, actionPermLabel } from "@/lib/pricing";
 
 // 商品批量改价：选中商品按百分比/固定额调零售价(price)或供货价(agentPrice)。
 // 同步调整该商品全部启用 SKU 的对应价（SKU 价参与结算，只改商品级不生效）；
@@ -15,6 +15,11 @@ export async function POST(req: Request) {
   const user = await getCurrentUser();
   if (!user || user.role !== "admin" || !hasPermission(user, "products"))
     return NextResponse.json({ error: "Sem permissão / 无产品管理权限" }, { status: 403 });
+  // 动作级权限（R-A07）：批量改价在产品模块权限之外再单独授权，拒绝记审计
+  if (!hasPermission(user, "action:bulkPrice")) {
+    await logOp(user, "admin.permission.denied", "product.bulkPrice need=action:bulkPrice");
+    return NextResponse.json({ error: `Sem permissão para esta ação / 无「${actionPermLabel("action:bulkPrice")}」动作权限，请超级管理员在员工子账号里单独授权`, code: "ACTION_PERMISSION_DENIED", perm: "action:bulkPrice" }, { status: 403 });
+  }
   const b = await req.json().catch(() => null);
   if (!b) return NextResponse.json({ error: "请求格式错误" }, { status: 400 });
 

@@ -3,7 +3,7 @@ import { brl } from "@/lib/utils";
 import { CHANNELS, channelLabel } from "@/lib/pricing";
 import { ActionBtn } from "@/components/AdminUI";
 import { requirePermission } from "@/lib/adminGuard";
-import { periodFinancials, PROFIT_NOTE } from "@/lib/financeReport";
+import { periodFinancials, PROFIT_NOTE, PROFIT_PENDING_LABEL } from "@/lib/financeReport";
 import { paymentConfig } from "@/lib/payment";
 import ReconcilePanel from "./ReconcilePanel";
 export const dynamic = "force-dynamic";
@@ -60,7 +60,7 @@ export default async function AdminReports() {
         </div>
         <p className="text-xs text-gray-400 mb-3">{PROFIT_NOTE}</p>
         <div className="flex items-end gap-1 h-24 mb-1" title="近30天销售额">
-          {dayRows.map(r => <div key={r.period} className="flex-1 min-w-0 flex flex-col items-center justify-end h-full" title={`${r.period} 销售额 ${brl(r.sales)} · 利润 ${brl(r.profit)} · ${r.orders} 单`}>
+          {dayRows.map(r => <div key={r.period} className="flex-1 min-w-0 flex flex-col items-center justify-end h-full" title={`${r.period} 销售额 ${brl(r.sales)} · 利润 ${r.profitDisplay === null ? PROFIT_PENDING_LABEL : brl(r.profitDisplay)} · ${r.orders} 单`}>
             <div className="w-full max-w-6 rounded-t bg-emerald-500" style={{ height: `${Math.max(3, r.sales / maxDaySales * 84)}px` }} />
             <span className="text-[10px] text-gray-400 mt-1">{r.period.slice(8)}</span></div>)}
         </div>
@@ -70,7 +70,7 @@ export default async function AdminReports() {
             <td className="py-1 pr-3 font-bold">{r.period}</td><td className="pr-3">{r.orders}</td>
             <td className="pr-3">{brl(r.sales)}</td><td className="pr-3">{brl(r.cost)}</td>
             <td className="pr-3">{brl(r.commission)}</td>
-            <td className={`pr-3 font-black ${r.profit < 0 ? "text-red-600" : "text-emerald-700"}`}>{brl(r.profit)}</td>
+            <td className={`pr-3 font-black ${r.profitDisplay === null ? "text-amber-700" : r.profitDisplay < 0 ? "text-red-600" : "text-emerald-700"}`}>{r.profitDisplay === null ? PROFIT_PENDING_LABEL : brl(r.profitDisplay)}</td>
             <td className="pr-3">{brl(r.agentSales)}</td><td className="pr-3">{brl(r.selfSales)}</td>
             <td className="pr-3">{r.refunds} 单 · {brl(r.refundAmount)}</td>
             <td className={r.costCoverage < 1 ? "text-amber-700 font-bold" : ""}>{(r.costCoverage * 100).toFixed(0)}%{r.costCoverage < 1 ? " ⚠️" : ""}</td>
