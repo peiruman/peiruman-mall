@@ -190,6 +190,8 @@ export default function OrderManager({ orders, zh = true, readOnly = false, init
         {bulkMsg && <p className="text-green-800 bg-green-50 border border-green-200 rounded-xl px-3 py-2">{bulkMsg}</p>}
       </div>}
       {list.length === 0 && <p className="text-gray-400 text-sm py-8 text-center">{zh ? "没有符合条件的订单" : "Nenhum pedido encontrado."}</p>}
+      <div className="pm-b1-list">
+        <div className="pm-b1-list-head"><span className="flex-1">{zh ? "订单 / 状态 / 来源" : "Pedido / status / origem"}</span><span>{zh ? "客户 / 日期" : "Cliente / data"}</span><span>{zh ? "金额" : "Total"}</span></div>
       {list.map((o: any) => {
         const addr = parseJson(o.addressJson, {} as any);
         const open = openId === o.id;
@@ -264,6 +266,7 @@ export default function OrderManager({ orders, zh = true, readOnly = false, init
             </div>}
           </div>);
       })}
+      </div>
     </div>
   );
 }

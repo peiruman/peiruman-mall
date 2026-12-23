@@ -204,3 +204,20 @@ body { -webkit-tap-highlight-color: transparent; }
 }
 
 /* BUG-011: html+body 双 overflow-y:auto 在 iOS 形成双滚动容器致回弹，删除；只保留 overflow-x:clip 单滚动容器 */
+
+/* ===== B1 商家后台壳令牌：黑白主色、按钮/输入 12px 圆角、香槟金仅代理身份 ===== */
+.pm-b1 { --b1-ink:#111111; --b1-bg:#f5f5f5; --b1-border:#e5e5e5; --b1-muted:#666666; --b1-gold:#c6a15b; --b1-radius:12px; }
+.pm-b1 header button, .pm-b1 header input, .pm-b1 header a, .pm-b1 aside button, .pm-b1 aside a { border-radius: var(--b1-radius); }
+.pm-b1 .pm-stat { border:1px solid var(--b1-border); border-top:2px solid var(--b1-ink); border-radius:16px; background:#fff; }
+.pm-b1 .pm-stat { padding:1rem; }
+.pm-b1 .pm-stat .v { font-variant-numeric: tabular-nums; font-size:1.3rem; overflow-wrap:anywhere; }
+@media (min-width:1024px){ .pm-b1 .pm-stat{padding:1.4rem} .pm-b1 .pm-stat .v{font-size:1.7rem} }
+/* B1 列表响应式：手机卡片（间距+圆角），桌面表格行（容器描边+行分隔+表头） */
+.pm-b1-list { display:flex; flex-direction:column; gap:.75rem; }
+.pm-b1-list-head { display:none; }
+@media (min-width:1024px) {
+  .pm-b1-list { gap:0; background:#fff; border:1px solid var(--b1-border); border-radius:16px; overflow:hidden; }
+  .pm-b1-list > * { border:0 !important; border-bottom:1px solid var(--b1-border) !important; border-radius:0 !important; }
+  .pm-b1-list > *:last-child { border-bottom:0 !important; }
+  .pm-b1-list-head { display:flex; gap:1rem; align-items:center; padding:.65rem 1rem; background:#fafafa; border-bottom:1px solid var(--b1-border); font-size:11px; font-weight:800; letter-spacing:.12em; text-transform:uppercase; color:var(--b1-muted); }
+}

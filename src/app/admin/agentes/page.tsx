@@ -39,10 +39,12 @@ export default async function AdminAgents({ searchParams }: { searchParams: any 
     a.commissions.filter(c => c.status === status).reduce((s, c) => s + c.amount, 0);
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-black">代理 / 实名 / 独立域名审核</h1><p className="text-sm text-gray-500 mt-1">顺序：先审 CPF/CNPJ 实名 → 再开通代理 → 最后审独立域名与 HTTPS。未实名不能铺货、公开店铺或提现。</p></div><a href="/api/admin/export?type=agents" download title="导出最新5000个代理 CSV（证件号只留后4位，不含Pix键）" className="border rounded-full px-4 py-2 text-sm font-bold bg-white hover:bg-neutral-100 shrink-0">⬇️ 导出CSV</a></div>
+      <div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-black">代理 / 实名 / 独立域名审核</h1><p className="text-sm text-gray-500 mt-1">顺序：先审 CPF/CNPJ 实名 → 再开通代理 → 最后审独立域名与 HTTPS。未实名不能铺货、公开店铺或提现。</p></div><a href="/api/admin/export?type=agents" download title="导出最新5000个代理 CSV（证件号只留后4位，不含Pix键）" className="border rounded-full px-4 py-2 text-sm font-bold bg-white hover:bg-neutral-100 shrink-0">导出CSV</a></div>
       <AdminAgentCreate />
       {agents.length > 0 && <AgentBulkBar agents={JSON.parse(JSON.stringify(agents.map(a => ({ id: a.id, storeName: a.storeName, identityStatus: a.identityStatus, status: a.status }))))} />}
       {agents.length === 0 && <p className="text-gray-400">暂无代理</p>}
+      <div className="pm-b1-list">
+        <div className="pm-b1-list-head"><span className="flex-1">代理 Revendedor</span><span>等级/佣金 Nível/Comissão</span><span>业绩 Vendas</span><span>状态 Status</span></div>
       {agents.map(a => (
         <div key={a.id} className="border rounded-2xl p-4 bg-white text-sm space-y-2">
           <div className="flex flex-wrap gap-2 items-center">
@@ -52,11 +54,11 @@ export default async function AdminAgents({ searchParams }: { searchParams: any 
             {a.customDomain && a.domainStatus === "approved" && <a href={`https://${a.customDomain}`} target="_blank" rel="noreferrer" className="text-blue-700 underline" title="自有域名店铺">{a.customDomain} ↗</a>}
             <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${a.status === "approved" ? "bg-green-100 text-green-700" : a.status === "pending" ? "bg-amber-100 text-amber-800" : "bg-red-100 text-red-600"}`}>{a.status === "approved" ? "已开通" : a.status === "pending" ? "待审核" : "已停用/拒绝"}</span>
             {a.penaltyStatus && a.penaltyStatus !== "none" &&
-              <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-red-600 text-white">🧊 {a.penaltyStatus}{a.penaltyNote ? ` · ${a.penaltyNote}` : ""}</span>}
+              <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-red-600 text-white">{a.penaltyStatus}{a.penaltyNote ? ` · ${a.penaltyNote}` : ""}</span>}
             <span className="text-gray-500">{a.level} · 佣金 {(a.commissionRate * 100).toFixed(1)}% · 铺货 {a.listings.length} 款</span>
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-1 bg-cream/60 rounded-xl px-3 py-2 text-xs">
-            <span>📈 累计销售额 <b>{brl(perfOf(perfAll, a.slug).sales)}</b> · {perfOf(perfAll, a.slug).orders} 单</span>
+            <span>累计销售额 <b>{brl(perfOf(perfAll, a.slug).sales)}</b> · {perfOf(perfAll, a.slug).orders} 单</span>
             <span>本月 <b>{brl(perfOf(perfMonth, a.slug).sales)}</b> · {perfOf(perfMonth, a.slug).orders} 单</span>
             <span>佣金累计 <b>{brl(a.commissions.reduce((s, c) => s + c.amount, 0))}</b></span>
             <span className="text-gray-500">待结算 {brl(commOf(a, "pending"))} · 可提现 {brl(commOf(a, "available"))} · 冻结 {brl(commOf(a, "frozen"))} · 已提现 {brl(commOf(a, "withdrawn"))}</span>
@@ -76,6 +78,7 @@ export default async function AdminAgents({ searchParams }: { searchParams: any 
             <ActionBtn body={{ action: "agent.pixKey.review", id: a.id, status: "rejected" }} label="驳回新Pix键" /></>}
           </div>
         </div>))}
+      </div>
     </div>
   );
 }
