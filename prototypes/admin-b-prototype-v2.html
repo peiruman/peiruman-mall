@@ -1,0 +1,317 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>PEIRUMAN 总部后台 B0 V2 原型（全部示意数据）</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#f5f5f5;color:#111;font-size:15px}
+button{font:inherit;cursor:pointer;border-radius:12px}input,select,textarea{font:inherit;padding:10px;border:1px solid #ccc;border-radius:12px;width:100%;margin:5px 0 11px;background:#fff}
+label{font-size:13px;color:#444}.top{background:#111;color:#fff;padding:12px 18px;display:flex;gap:12px;align-items:center;position:sticky;top:0;z-index:30}
+.top b{letter-spacing:.06em;white-space:nowrap}.top input{flex:1;max-width:560px;margin:0;border:0}.top select{width:auto;margin:0;padding:9px}
+.badge{background:#fff;color:#111;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;white-space:nowrap}
+.wrap{display:flex;min-height:calc(100vh - 62px)}nav#side{width:232px;flex:none;background:#fff;border-right:1px solid #e5e5e5;padding:12px 10px;overflow:auto}
+nav#side .cen{width:100%;text-align:left;background:none;border:0;padding:11px 10px;font-weight:700;display:flex;justify-content:space-between}
+nav#side .cen.on{background:#111;color:#fff}nav#side .subs{display:none;margin:2px 0 8px 8px;border-left:2px solid #e5e5e5;padding-left:6px}
+nav#side .subs.open{display:block}nav#side .sub{display:flex;width:100%;text-align:left;background:none;border:0;padding:8px;font-size:14px;align-items:center;gap:4px}
+nav#side .sub span{flex:1}nav#side .sub.on{background:#eee;font-weight:800}nav#side .star{border:0;background:none;padding:2px 6px;color:#999}
+nav#side .star.fav{color:#111}.favbox{background:#fafafa;border:1px dashed #ccc;border-radius:12px;padding:8px;margin-bottom:10px;font-size:13px}
+main{flex:1;padding:18px 22px 40px;max-width:1240px;margin:0 auto;width:100%;min-width:0}
+#crumb{color:#666;font-size:13px;margin-bottom:6px}#crumb b{color:#111}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:13px}.card{background:#fff;border:1px solid #e5e5e5;border-radius:16px;padding:15px;text-align:left;width:100%}
+button.card:hover{border-color:#111}.card h3{margin:0 0 8px;font-size:15px}.num{font-size:25px;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+.mut{color:#666;font-size:13px;line-height:1.55}.gold{color:#a07d3c;font-weight:800}.tag{background:#eee;border-radius:999px;padding:2px 9px;font-size:12px;white-space:nowrap}
+.tag.g{background:#f0e6d2;color:#7a5c22}.tag.r{background:#fde8e8;color:#8b1a1a}.tag.y{background:#fff4d6;color:#7a5c00}
+table{width:100%;border-collapse:collapse;background:#fff}td,th{padding:10px;border-bottom:1px solid #eee;text-align:left;font-size:14px;vertical-align:top}
+.btn{background:#111;color:#fff;border:0;padding:10px 16px}.btn2{background:#fff;border:1px solid #111;padding:9px 15px}
+.view{display:none}.view.on{display:block}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row select,.row input{width:auto;margin:0}
+.zone{margin:20px 0 10px;display:flex;gap:10px;align-items:center;cursor:pointer}.zone h2{margin:0;font-size:19px}
+.warn{background:#fff8e6;border:1px solid #e8d9a8;border-radius:16px;padding:14px 16px}.warn li{margin:6px 0}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.chip{background:#fff;border:1px solid #ccc;padding:8px 13px}.chip.on{background:#111;color:#fff}
+#results{position:absolute;top:58px;left:250px;background:#fff;color:#111;border:1px solid #ddd;border-radius:12px;min-width:380px;max-width:92vw;box-shadow:0 12px 30px #0003;display:none;z-index:40;overflow:hidden}
+#results button{display:block;width:100%;text-align:left;background:none;border:0;padding:11px 14px;border-radius:0}#results button:hover{background:#f5f5f5}
+#drawer{position:fixed;left:0;right:0;bottom:0;background:#fff;border-radius:20px 20px 0 0;padding:20px 22px;box-shadow:0 -10px 40px #0004;display:none;z-index:50;max-height:86vh;overflow:auto}
+#modal{position:fixed;inset:0;background:#0008;display:none;z-index:60;align-items:center;justify-content:center;padding:16px}
+#modal .box{background:#fff;border-radius:16px;padding:22px;max-width:620px;width:100%;max-height:88vh;overflow:auto}
+.bottom{display:none}.batch{display:none;background:#111;color:#fff;border-radius:12px;padding:10px 14px;margin:10px 0;gap:10px;align-items:center;flex-wrap:wrap}
+.batch.show{display:flex}.batch button{background:#fff;border:0;padding:7px 13px}.cards{display:none}
+.deco3{display:grid;grid-template-columns:238px 1fr 322px;gap:14px;align-items:start}.panel{background:#fff;border:1px solid #e5e5e5;border-radius:16px;padding:14px}
+.mod{border:1px solid #e5e5e5;border-radius:12px;padding:11px;margin:7px 0;display:flex;justify-content:space-between;gap:6px;align-items:center;background:#fff;width:100%;text-align:left}
+.mod.on{border-color:#111;box-shadow:inset 0 0 0 1px #111}.prev{border:2px solid #111;border-radius:16px;overflow:hidden;background:#fff;margin:0 auto;transition:max-width .2s}
+.prev .ph{padding:16px;border-bottom:1px solid #eee;cursor:pointer}.prev .ph.sel{outline:3px solid #111;outline-offset:-3px}.hero{background:#111;color:#fff;padding:34px 20px;text-align:center}
+.decotabs{display:none}.formula{display:flex;gap:8px;flex-wrap:wrap;align-items:stretch}.formula .card{flex:1;min-width:128px}.op{align-self:center;font-weight:800}
+@media(max-width:900px){.deco3{grid-template-columns:1fr}.decotabs{display:flex;gap:8px;margin:10px 0}.decotabs button{flex:1;padding:11px;background:#fff;border:1px solid #ccc}.decotabs button.on{background:#111;color:#fff}
+.dpanel{display:none}.dpanel.on{display:block}}
+@media(max-width:760px){nav#side{display:none}.top b{font-size:13px}.top .hideM{display:none}main{padding:14px 14px 100px}
+.bottom{display:flex;position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #e5e5e5;padding:8px 4px calc(8px + env(safe-area-inset-bottom));z-index:40}
+.bottom button{flex:1;background:none;border:0;padding:9px 2px;font-size:13px}.bottom button.on{font-weight:800;text-decoration:underline}
+#results{left:12px;right:12px;min-width:0}table.tbl{display:none}.cards{display:grid;gap:11px}.num{font-size:22px}}
+</style></head><body>
+<header class="top"><b>PEIRUMAN 管理中心</b>
+<input id="q" placeholder="全局搜索：商品/订单/代理/客户/功能/菜单/配置项（如 Pix折扣、佣金）" oninput="search(this.value)">
+<select id="role" class="hideM" onchange="setRole(this.value)" title="角色（示意）"><option>业主</option><option>运营</option><option>财务</option><option>客服</option><option>仓库</option></select>
+<span class="hideM">通知 · 待办 7（示意）</span><span class="badge">全部示意数据</span><div id="results"></div></header>
+<div class="wrap"><nav id="side"></nav><main>
+<div id="crumb">经营工作台</div>
+
+<section class="view on" id="v-home"><h1>经营工作台</h1>
+<div class="row"><select onchange="toast('日期范围已切换（示意）：'+this.value)"><option>今日</option><option>昨日</option><option>近7天</option><option>近30天</option><option>自定义日期…</option></select>
+<span class="mut">点任意卡片跳对应中心明细 · 手机端四区可折叠 · 以下数字均为示意</span></div>
+<div class="warn" style="margin-top:14px"><b>经营预警区（示意）</b><ul style="margin:6px 0;padding-left:20px">
+<li>待审核提现 3 笔、代理实名待审 5 人——点代理/财务区处理</li><li>低库存 SKU 12 个，其中 2 个已售罄仍在售</li>
+<li>成本覆盖率 62%（示意）：利润只显示「待完善成本」，不标净利润</li><li>未配置：WhatsApp 注册、TikTok token、NF-e 真实开票测试（待配置清单）</li></ul></div>
+<details open><summary class="zone"><h2>零售经营</h2><span class="tag">自营</span></summary><div class="grid">
+<button class="card" onclick="go('trade','订单列表')"><h3>销售额（示意）</h3><div class="num">R$ 12.480</div><p class="mut">有效订单 186 · 客单价 R$ 67,10</p></button>
+<button class="card" onclick="go('trade','订单列表')"><h3>待发货 / 退款售后</h3><div class="num">23 / 4</div><p class="mut">点进交易中心处理</p></button>
+<button class="card" onclick="go('product','商品列表')"><h3>在售商品 / 低库存</h3><div class="num">189 / 12</div><p class="mut">点进商品中心</p></button></div></details>
+<details open><summary class="zone"><h2>代理经营</h2><span class="tag g">核心模式 · 代理制非批发</span></summary><div class="grid">
+<button class="card" onclick="go('agent','代理列表')"><h3>代理数量 / 活跃代理</h3><div class="num">128 / 86</div><p class="mut">本期新增代理 9（示意）</p></button>
+<button class="card" onclick="go('agent','业绩排行')"><h3>代理销售额</h3><div class="num">R$ 8.930</div><p class="mut">代理商城数量 104（示意）</p></button>
+<button class="card" onclick="go('fin','佣金结算')"><h3>待结算佣金</h3><div class="num">R$ 1.204</div><p class="mut">规则唯一入口在财务，代理中心只读</p></button>
+<button class="card" onclick="go('fin','提现审核')"><h3>待审核提现</h3><div class="num">3 笔</div><p class="mut">点进财务审核（动作级权限+审计）</p></button></div></details>
+<div class="grid" style="margin-top:16px"><div class="card"><h3>销售趋势（示意）</h3>
+<svg viewBox="0 0 320 120" width="100%" height="120" role="img" aria-label="趋势图示意"><polyline points="0,95 45,80 90,86 135,60 180,66 225,42 270,48 320,26" fill="none" stroke="#111" stroke-width="3"/><polyline points="0,105 45,98 90,92 135,84 180,74 225,70 270,56 320,50" fill="none" stroke="#a07d3c" stroke-width="3"/></svg>
+<p class="mut">黑线=自营 · 金线=代理（香槟金仅代理标识）· 近7天示意</p></div>
+<div class="card"><h3>自营 vs 代理对比（示意）</h3><table><tr><th></th><th>自营</th><th>代理</th></tr>
+<tr><td>销售额</td><td>R$ 12.480</td><td>R$ 8.930</td></tr><tr><td>订单</td><td>186</td><td>141</td></tr><tr><td>客单价</td><td>R$ 67,10</td><td>R$ 63,33</td></tr></table></div></div>
+<details open><summary class="zone"><h2>财务经营</h2></summary><div class="grid">
+<button class="card" onclick="go('fin','资金总览')"><h3>实际到账（示意）</h3><div class="num">R$ 19.860</div><p class="mut">手续费/税费/退款口径见财务中心</p></button>
+<button class="card" onclick="go('fin','资金总览')"><h3>利润</h3><div class="num">待完善成本</div><p class="mut">成本覆盖 62%（示意），不足100%不显示净利润</p></button></div></details>
+<details open><summary class="zone"><h2>仓储经营</h2></summary><div class="grid">
+<button class="card" onclick="go('warehouse','库存列表')"><h3>低库存预警 / 待出库</h3><div class="num">12 / 31</div><p class="mut">锁定量 46（示意）· 点进仓储中心</p></button></div></details>
+</section>
+
+<!-- 2 装修 -->
+<section class="view" id="v-deco"><h1>商城装修 · 首页装修 <span class="tag y" id="decoState">草稿未发布</span></h1>
+<p class="mut">电脑三栏：模块树 / 真实预览 / 编辑面板。手机三独立页：模块列表页 / 预览页 / 编辑页（下方页签切换，非纵向堆积，也可底部抽屉编辑）。
+装修只管展示，<b>不得改售价、佣金、交易规则</b>；活动折扣在营销中心，装修只选活动管展示。全部示意数据。</p>
+<div class="row"><span class="mut">编辑权限：运营可编辑</span><span class="tag">发布权限：仅业主/装修发布人</span>
+<button class="btn2" onclick="saveDraft()">保存草稿</button>
+<button class="btn2" onclick="toast('私有草稿预览：草稿参数渲染真实前台，签名链接30分钟过期，仅有权限员工；手机390/桌面1280')">私有预览</button>
+<button class="btn2" onclick="openHistory()">历史版本</button>
+<button class="btn2" onclick="toast('定时发布：仅预留建议，本阶段不开发')">定时发布（预留）</button>
+<button class="btn" onclick="publishCheck()">发布前校验并发布</button></div>
+<div class="decotabs" id="decoTabs"><button class="on" onclick="decoPage(0,this)">1 模块列表页</button><button onclick="decoPage(1,this)">2 预览页</button><button onclick="decoPage(2,this)">3 编辑页</button></div>
+<div class="deco3">
+<div class="panel dpanel on" id="dp0"><h3 style="margin-top:0">模块树（拖拽/上下移排序）</h3><div id="mods"></div>
+<p class="mut">品牌卡与代理卡为两个独立模块，分别显隐/编辑；隐藏其一另一自动通栏。</p></div>
+<div class="panel dpanel" id="dp1"><div class="row" style="justify-content:space-between"><b>真实渲染预览（草稿）</b>
+<span><button class="btn2" onclick="prevW(390)">手机390</button> <button class="btn2" onclick="prevW(1280)">桌面1280</button></span></div>
+<div class="prev" id="prev" style="max-width:390px;margin-top:10px"></div>
+<p class="mut">点预览中任意模块即选中编辑；隐藏模块半透明标注。正式方案：草稿参数渲染真实前台页面（非截图），签名链接过期失效。</p></div>
+<div class="panel dpanel" id="dp2"><h3 style="margin-top:0" id="editTitle">编辑模块</h3><div id="editForm"></div>
+<div class="row"><button class="btn" onclick="saveDraft()">保存到草稿</button>
+<button class="btn2" onclick="openDrawer('底部抽屉编辑（手机备选）','同一模块表单也可在手机以底部抽屉打开；保存只进草稿，发布前前台不变。未保存离开会提醒。')">抽屉式编辑</button></div></div>
+</div></section>
+
+<!-- 通用专项页容器（JS渲染：筛选/批量/表格+卡片/详情编辑/异常） -->
+<section class="view" id="v-product"></section>
+<section class="view" id="v-trade"></section>
+<section class="view" id="v-agent"></section>
+<section class="view" id="v-fin"></section>
+<section class="view" id="v-warehouse"></section>
+<section class="view" id="v-marketing"></section>
+<section class="view" id="v-customer"></section>
+<section class="view" id="v-system"></section>
+
+<section class="view" id="v-more"><h1>更多 · 十大中心</h1><div class="grid" id="centers"></div>
+<div class="card" style="margin-top:14px"><h3>手机底栏按角色自定义</h3>
+<p class="mut">业主默认：<b>工作台 / 商品 / 订单 / 代理 / 更多</b>。按角色权限替换常用入口，无权限入口不显示；个人可再收藏常用功能到「我的常用」。</p>
+<select onchange="setRole(this.value)"><option>业主</option><option>运营</option><option>财务</option><option>客服</option><option>仓库</option></select>
+<p class="mut" id="roleNote">当前：业主底栏（默认）</p></div></section>
+</main></div>
+<div class="bottom" id="bottom"></div>
+<div id="drawer"><div class="row" style="justify-content:space-between"><h2 id="dtitle" style="margin:0"></h2><button class="btn2" onclick="closeDrawer()">关闭</button></div><div id="dbody" style="margin-top:12px"></div></div>
+<div id="modal"><div class="box" id="modalBox"></div></div>
+<script>
+const CENTERS=[
+['home','1 经营工作台',['经营总览','经营报表','经营预警','待配置清单']],
+['deco','2 商城装修',['首页装修','页眉页脚/公告','内容页(政策/FAQ)','代理招募页','素材资源库']],
+['product','3 商品中心',['商品列表','新建商品','价格体系','类目管理','属性模板']],
+['trade','4 交易中心',['订单列表','退货售后','运费模板','交易设置(Pix/免邮)']],
+['agent','5 代理中心',['代理列表','入驻审核','等级权益','代理商城/域名','选品铺货','订单归属','业绩排行','资金查询(只读)','代理素材','风控处罚','只读预览']],
+['fin','6 财务中心',['资金总览','佣金结算','提现审核','支付与收款','对账','税务/NF-e','利润报表']],
+['warehouse','7 仓储中心',['库存列表','入库/出库','盘点','库存流水','低库存预警']],
+['marketing','8 营销中心',['优惠券','活动折扣','推广链接','增长工具','渠道与数据']],
+['customer','9 客户中心',['客户CRM','会员管理','评价审核','真人实拍审核','客户消息']],
+['system','10 系统中心',['员工与权限','运营开关(维护/暂停)','通知模板','邮件SMTP','SEO','域名绑定','风控/合规','操作日志','账号安全','帮助中心']]];
+const CNAME=Object.fromEntries(CENTERS.map(c=>[c[0],c[1].replace(/^\d+ /,'')]));
+let cur='home',favs=['订单列表','代理列表'],dirty=false;
+try{favs=JSON.parse(localStorage.getItem('b0fav')||JSON.stringify(favs))}catch(e){}
+function renderSide(){const s=document.getElementById('side');
+s.innerHTML='<div class="favbox"><b>★ 我的常用</b><div id="favList">'+(favs.length?favs.map(f=>'<button class="sub" onclick="jumpSub(\''+f+'\')"><span>'+f+'</span></button>').join(''):'<p class="mut">点二级菜单旁 ☆ 收藏</p>')+'</div></div>'
++CENTERS.map(([v,n,subs])=>'<button class="cen'+(v===cur?' on':'')+'" onclick="toggleCen(\''+v+'\',this)"><span>'+n+'</span><span>'+(v===cur?'▾':'▸')+'</span></button>'
++'<div class="subs'+(v===cur?' open':'')+'" id="subs-'+v+'">'+subs.map(x=>'<div style="display:flex;align-items:center"><button class="sub" data-sub="'+x+'" onclick="go(\''+v+'\',\''+x+'\')"><span>'+x+'</span></button>'
++'<button class="star'+(favs.includes(x)?' fav':'')+'" title="收藏常用" onclick="toggleFav(\''+x+'\')">'+(favs.includes(x)?'★':'☆')+'</button></div>').join('')+'</div>').join('')}
+function toggleCen(v,btn){const el=document.getElementById('subs-'+v),open=el.classList.contains('open');
+document.querySelectorAll('.subs').forEach(x=>x.classList.remove('open'));if(!open)el.classList.add('open');go(v)}
+function toggleFav(x){favs=favs.includes(x)?favs.filter(f=>f!==x):[...favs,x];try{localStorage.setItem('b0fav',JSON.stringify(favs))}catch(e){}renderSide();toast(favs.includes(x)?'已收藏到我的常用：'+x:'已取消收藏：'+x)}
+function jumpSub(x){for(const[v,,subs]of CENTERS)if(subs.includes(x))return go(v,x)}
+function go(v,sub){if(cur==='deco'&&v!=='deco'&&dirty){openModal('<h2>有未保存修改</h2><p>装修草稿有未保存修改，离开将丢失。</p><div class="row"><button class="btn" onclick="saveDraft();closeModal();go(\''+v+'\',\''+(sub||'')+'\')">保存并离开</button><button class="btn2" onclick="dirty=false;closeModal();go(\''+v+'\',\''+(sub||'')+'\')">放弃修改</button><button class="btn2" onclick="closeModal()">取消</button></div>');return}
+cur=v;document.querySelectorAll('.view').forEach(x=>x.classList.remove('on'));document.getElementById('v-'+v).classList.add('on');
+document.getElementById('crumb').innerHTML=CNAME[v]+(sub?' / <b>'+sub+'</b>':'')+' <span class="tag">示意数据</span>';
+renderSide();document.querySelectorAll('#side .sub').forEach(b=>b.classList.toggle('on',b.dataset.sub===sub));
+document.getElementById('results').style.display='none';syncBottom();window.scrollTo(0,0);
+if(sub&&v!=='home'&&v!=='deco')toast('已直达：'+CNAME[v]+' / '+sub+'（示意）')}
+const BOTTOMS={'业主':[['home','工作台'],['product','商品'],['trade','订单'],['agent','代理'],['more','更多']],
+'运营':[['home','工作台'],['deco','装修'],['product','商品'],['marketing','营销'],['more','更多']],
+'财务':[['home','工作台'],['fin','财务'],['trade','订单'],['agent','代理'],['more','更多']],
+'客服':[['home','工作台'],['trade','订单'],['customer','客户'],['agent','代理'],['more','更多']],
+'仓库':[['home','工作台'],['warehouse','仓储'],['trade','订单'],['product','商品'],['more','更多']]};
+let role='业主';
+function syncBottom(){document.getElementById('bottom').innerHTML=BOTTOMS[role].map(([v,n])=>'<button class="'+(v===cur?'on':'')+'" onclick="go(\''+v+'\')">'+n+'</button>').join('')}
+function setRole(r){role=r;document.getElementById('role').value=r;syncBottom();
+const n=document.getElementById('roleNote');if(n)n.textContent='当前：'+r+'底栏 = '+BOTTOMS[r].map(x=>x[1]).join(' / ')+'（按权限，无权限不显示）';
+toast('手机底栏已按「'+r+'」角色切换（示意）')}
+document.getElementById('centers').innerHTML=CENTERS.map(([v,n,subs])=>'<button class="card" onclick="go(\''+v+'\')"><h3>'+n+'</h3><p class="mut">'+subs.join(' · ')+'</p></button>').join('');
+/* 全局搜索：实体+功能+菜单+配置项直达 */
+const INDEX=[['Pix折扣配置 pixDiscountPercent','配置项 → 交易中心·交易设置（唯一编辑）','trade','交易设置(Pix/免邮)'],
+['免邮规则 freightFreeThreshold','配置项 → 交易中心·交易设置（唯一编辑）','trade','交易设置(Pix/免邮)'],
+['佣金规则/结算/提现','功能 → 财务中心（代理中心只读跳转）','fin','佣金结算'],
+['代理入驻审核','功能 → 代理中心','agent','入驻审核'],['首页装修','菜单 → 商城装修','deco','首页装修'],
+['真人实拍审核','功能 → 客户中心','customer','真人实拍审核'],['评价审核','功能 → 客户中心','customer','评价审核'],
+['通知模板 tplOrderCreated','配置项 → 系统中心（唯一编辑）','system','通知模板'],
+['活动折扣/本周特惠','功能 → 营销中心（装修只选活动）','marketing','活动折扣'],
+['维护模式/全站暂停','开关 → 系统中心·运营开关','system','运营开关(维护/暂停)'],
+['素材资源库','统一数据源 → 各中心共享','deco','素材资源库'],
+['示意商品：女士中筒袜','商品 → 商品中心','product','商品列表'],
+['示意订单 #DEMO-1001','订单 → 交易中心','trade','订单列表'],
+['示意代理 A','代理 → 代理中心','agent','代理列表'],['示意客户 Maria','客户 → 客户中心','customer','客户CRM'],
+['NF-e 税务','功能 → 财务中心','fin','税务/NF-e'],['库存预警','功能 → 仓储中心','warehouse','低库存预警']];
+function search(q){const r=document.getElementById('results');if(!q.trim()){r.style.display='none';return}
+const hits=INDEX.filter(x=>(x[0]+x[1]).toLowerCase().includes(q.toLowerCase()));
+r.innerHTML=hits.length?hits.map(h=>'<button onclick="go(\''+h[2]+'\',\''+h[3]+'\')">'+h[0]+' <span class="mut">'+h[1]+'</span></button>').join('')
+:'<button>无结果——商品/订单/代理/客户/功能/菜单/配置项均可搜</button>';r.style.display='block'}
+/* 装修 */
+const MODS=['顶部公告','首页导航','主轮播海报 Hero','商品分类','购物保障','新品与热卖','本周特惠活动区','品牌卡','代理卡','刷视频逛好物','真人实拍墙','客服与页脚'];
+let selMod=2,hiddenMods=new Set();
+function renderMods(){document.getElementById('mods').innerHTML=MODS.map((m,i)=>'<div class="mod'+(i===selMod?' on':'')+'"><button style="flex:1;text-align:left;background:none;border:0" onclick="selModule('+i+')">⠿ '+m+(hiddenMods.has(i)?' <span class="tag r">已隐藏</span>':'')+'</button>'
++'<button class="btn2" onclick="moveMod('+i+',-1)">↑</button><button class="btn2" onclick="toggleHide('+i+')">'+(hiddenMods.has(i)?'显示':'隐藏')+'</button></div>').join('');
+document.getElementById('prev').innerHTML=MODS.map((m,i)=>'<div class="ph'+(i===selMod?' sel':'')+'" style="'+(hiddenMods.has(i)?'opacity:.4':'')+(i===2?';padding:0':'')+'" onclick="selModule('+i+')">'
++(i===2?'<div class="hero"><div class="mut" style="color:#ccc">LOJA OFICIAL · BRASIL（示意）</div><h2 style="margin:8px 0">O melhor do seu dia.</h2><button class="btn2">Explorar coleção</button></div>'
+:'<b>'+m+'</b>'+(i===7?' <span class="mut">品牌介绍独立模块</span>':i===8?' <span class="tag g">代理招募独立模块</span>':i===6?' <span class="mut">活动来自营销中心，此处只选活动/管展示</span>':' <span class="mut">（示意内容）</span>'))
++(hiddenMods.has(i)?' <span class="tag r">已隐藏，前台不显示</span>':'')+'</div>').join('');renderEdit()}
+function renderEdit(){const m=MODS[selMod];document.getElementById('editTitle').textContent='编辑：'+m;
+document.getElementById('editForm').innerHTML=
+'<label>标题（葡语 PT）<input value="O melhor do seu dia.（示意）" oninput="dirty=true"></label>'
++'<label>标题（中文 ZH）<input value="美好每一天（示意）" oninput="dirty=true"></label>'
++'<label>桌面海报图（建议1920×720）<input type="text" value="素材库：hero-desktop.jpg（示意）" oninput="dirty=true"></label>'
++'<label>手机海报图（建议750×900）<input type="text" value="素材库：hero-mobile.jpg（示意）" oninput="dirty=true"></label>'
++'<div class="row"><button class="btn2" onclick="toast(\'素材库选图：统一数据源，被线上引用素材禁止删除（引用保护）\')">从素材库选图</button>'
++'<button class="btn2" onclick="toast(\'选品：从商品中心选，装修不改售价/佣金\')">选品</button></div>'
++'<label>跳转链接<input value="/colecao（示意）" oninput="dirty=true"></label>'
++'<label>活动开始<input type="datetime-local" oninput="dirty=true"></label><label>活动结束（到期自动隐藏）<input type="datetime-local" oninput="dirty=true"></label>'
++'<label>显隐<select onchange="dirty=true"><option>显示</option><option>隐藏</option></select></label>'
++'<p class="mut">每模块独立表单：中葡双语 / 手机+桌面双端海报 / 选品 / 起止时间 / 素材库选图 / 链接。改动只进草稿。</p>'}
+function selModule(i){selMod=i;renderMods();if(innerWidth<=900)decoPage(2,document.querySelectorAll('#decoTabs button')[2])}
+function toggleHide(i){hiddenMods.has(i)?hiddenMods.delete(i):hiddenMods.add(i);dirty=true;renderMods()}
+function moveMod(i,d){const j=i+d;if(j<0||j>=MODS.length)return;[MODS[i],MODS[j]]=[MODS[j],MODS[i]];selMod=j;dirty=true;renderMods()}
+function decoPage(i,btn){document.querySelectorAll('#decoTabs button').forEach(b=>b.classList.remove('on'));if(btn)btn.classList.add('on');
+[0,1,2].forEach(k=>document.getElementById('dp'+k).classList.toggle('on',k===i))}
+function prevW(w){document.getElementById('prev').style.maxWidth=w===390?'390px':'100%';toast('预览宽度：'+w+'px 真实渲染（示意）')}
+function saveDraft(){dirty=false;document.getElementById('decoState').textContent='草稿已保存（私有，未发布）';toast('草稿已保存：私有预览仅有权限员工，前台不变')}
+function publishCheck(){openModal('<h2>发布前校验与修改前后对比</h2><p>✓ 模块完整、链接有效、双端图片尺寸、葡语文案非空<br>✓ 未改动售价/佣金/交易规则（装修无此权限）<br>✓ 品牌卡/代理卡独立模块状态正常</p>'
++'<table><tr><th>模块</th><th>修改前（线上v3）</th><th>修改后（草稿）</th></tr><tr><td>Hero标题</td><td>旧标题（示意）</td><td>O melhor do seu dia.</td></tr><tr><td>活动区</td><td>显示</td><td>到期自动隐藏</td></tr></table>'
++'<p class="mut">发布失败保护：校验/写入任一失败自动保留线上旧版并报错，不半发布。谁可编辑≠谁可发布：当前角色「'+role+'」'+(role==='业主'?'可发布':'无发布权限，按钮将拦截')+'。</p>'
++'<div class="row"><button class="btn" onclick="doPublish()">确认发布</button><button class="btn2" onclick="closeModal()">返回修改</button></div>')}
+function doPublish(){if(role!=='业主'){closeModal();toast('无发布权限：编辑与发布权限分离，请业主/发布人发布');return}
+closeModal();dirty=false;document.getElementById('decoState').textContent='已发布 v4（示意）';toast('已发布 v4（示意），历史版本可恢复')}
+function openHistory(){openDrawer('历史版本与恢复','<table><tr><th>版本</th><th>发布人/时间</th><th>操作</th></tr>'
++'<tr><td>v4 当前线上</td><td>业主（示意）</td><td>—</td></tr><tr><td>v3</td><td>运营（示意）</td><td><button class="btn2" onclick="toast(\'恢复=生成新草稿，确认后才发布，不直接覆盖线上\')">恢复为草稿</button></td></tr>'
++'<tr><td>v2 / v1</td><td>示意</td><td><button class="btn2" onclick="toast(\'恢复=生成新草稿\')">恢复为草稿</button></td></tr></table>'
++'<p class="mut">素材引用保护：被任一线上/历史版本引用的素材禁止删除，先解除引用。</p>')}
+/* 通用专项列表：筛选+批量+状态+异常，桌面表格/手机卡片同一原型 */
+function listPage(id,title,intro,cols,rows,filters,batchActs,detail){
+(document.getElementById('v-'+id)||document.getElementById(id)).innerHTML='<h1>'+title+'</h1><p class="mut">'+intro+' 全部示意数据；电脑表格、手机自动卡片（同一原型响应式验证）。</p>'
++'<div class="row"><input placeholder="搜索…" style="flex:1;min-width:160px" oninput="toast(\'筛选已应用（示意）\')">'
++filters.map(f=>'<select onchange="toast(\'筛选：'+f+'（示意）\')"><option>'+f+'</option><option>全部</option></select>').join('')
++'<button class="btn2" onclick="toast(\'筛选已清除\')">清除筛选</button></div>'
++'<div class="batch" id="batch-'+id+'"><span>已选 <b class="bn">0</b> 项</span>'+batchActs.map(a=>'<button onclick="toast(\'批量'+a+'：先预览影响范围，危险操作二次确认+审计（示意）\')">'+a+'</button>').join('')+'</div>'
++'<table class="tbl"><tr><th><input type="checkbox" style="width:auto" onchange="checkAll(\''+id+'\',this)"></th>'+cols.map(c=>'<th>'+c+'</th>').join('')+'<th>操作</th></tr>'
++rows.map((r,i)=>'<tr><td><input type="checkbox" class="ck-'+id+'" style="width:auto" onchange="updBatch(\''+id+'\')"></td>'+r.map(c=>'<td>'+c+'</td>').join('')
++'<td><button class="btn2" onclick="openDetail(\''+id+'\','+i+')">详情/编辑</button></td></tr>').join('')+'</table>'
++'<div class="cards">'+rows.map((r,i)=>'<div class="card"><label><input type="checkbox" class="ck-'+id+'" style="width:auto" onchange="updBatch(\''+id+'\')"> 选择</label>'
++r.map((c,j)=>'<div><span class="mut">'+cols[j]+'：</span>'+c+'</div>').join('')
++'<button class="btn2" style="margin-top:8px" onclick="openDetail(\''+id+'\','+i+')">详情/编辑</button></div>').join('')+'</div>';
+window['detail_'+id]=detail}
+function checkAll(id,el){document.querySelectorAll('.ck-'+id).forEach(c=>c.checked=el.checked);updBatch(id)}
+function updBatch(id){const n=document.querySelectorAll('.ck-'+id+':checked').length,b=document.getElementById('batch-'+id);
+b.classList.toggle('show',n>0);b.querySelector('.bn').textContent=n}
+function openDetail(id,i){const d=window['detail_'+id];openDrawer(d.title,d.body)}
+listPage('product','商品中心 · 商品列表','新建商品（/admin/produtos/novo）、价格体系批量改价先预览前后价、类目单源（装修导航只管顺序/显隐）。',
+['商品','SKU','售价','库存','成本覆盖','状态'],
+[['女士中筒袜（示意）','DEMO-SKU-01','R$ 19,90','320','已填','<span class="tag">在售</span>'],
+['男士基础袜（示意）','DEMO-SKU-02','R$ 14,90','0','<span class="tag r">未填成本</span>','<span class="tag r">售罄仍在售·异常</span>'],
+['户外速干衣（示意）','DEMO-SKU-03','R$ 59,90','86','已填','<span class="tag y">待审核</span>']],
+['状态','类目','成本覆盖'],['上架','下架','批量改价预览','导出'],
+{title:'商品详情/编辑（示意）',body:'<label>名称（葡语）<input value="Meia cano médio（示意）"></label><label>售价 BRL<input value="19.90"></label><label>成本（利润口径，必填才计净利润）<input placeholder="未填则利润标待完善"></label><div class="row"><button class="btn" onclick="toast(\'已保存并回读前台（示意）\')">保存</button><button class="btn2" onclick="toast(\'异常处理：售罄自动下架/补货提醒二选一，操作审计\')">异常处理</button></div>'});
+listPage('trade','交易中心 · 订单列表','<b>Pix折扣+免邮规则唯一编辑入口在本中心「交易设置」</b>（财务/装修只读引用）。订单从付款到签收、退换全程。',
+['订单','来源','金额','支付','状态','异常'],
+[['#DEMO-1001','自营','R$ 67,10','Pix','<span class="tag">待发货</span>','—'],
+['#DEMO-1002','<span class="gold">代理A商城</span>','R$ 63,33','信用卡','<span class="tag y">支付待确认</span>','回调延迟·待核对'],
+['#DEMO-1003','自营','R$ 42,00','Pix','<span class="tag r">退款中</span>','退款未到账·禁止假成功']],
+['状态','来源(自营/代理)','支付方式'],['批量发货','导出','打印面单'],
+{title:'订单详情/编辑（示意）',body:'<p class="mut">归属：代理订单佣金按财务规则结算；退款须查 Mercado Pago 真实状态，本地状态≠到账。</p><label>物流商/单号<input value="示意单号"></label><div class="row"><button class="btn" onclick="toast(\'发货已保存并通知客户（示意）\')">确认发货</button><button class="btn2" onclick="toast(\'异常：支付回调乱序/重复回调按幂等处理（A阶段规则）\')">异常处理</button></div><hr><h3>交易设置（唯一编辑）</h3><label>Pix折扣 %<input value="2（示意）"></label><label>免邮门槛 BRL<input value="99（示意）"></label><button class="btn" onclick="toast(\'已保存：前台/结账回读验证，动作级权限+审计（示意）\')">保存交易设置</button>'});
+listPage('warehouse','仓储中心 · 库存列表','入库/出库/盘点/流水；锁定量=已下单未出库；低库存预警进工作台。',
+['SKU','商品','可用','锁定','待出库','状态'],
+[['DEMO-SKU-01','女士中筒袜（示意）','320','18','12','<span class="tag">正常</span>'],
+['DEMO-SKU-02','男士基础袜（示意）','0','3','3','<span class="tag r">负可用风险·异常</span>'],
+['DEMO-SKU-03','户外速干衣（示意）','86','9','6','<span class="tag y">低库存</span>']],
+['状态','仓库'],['批量入库','盘点','导出流水'],
+{title:'库存详情/编辑（示意）',body:'<label>调整数量（必填原因，写流水+审计）<input value="0"></label><label>原因<input placeholder="盘点差异/破损/退货入库"></label><div class="row"><button class="btn" onclick="toast(\'库存调整已写流水（示意）\')">确认调整</button><button class="btn2" onclick="toast(\'异常：超卖拦截、锁定量释放规则（示意）\')">异常处理</button></div>'});
+/* 代理中心 */
+document.getElementById('v-agent').innerHTML='<h1>代理中心 <span class="gold">◆ 代理身份/权益（香槟金仅此处）</span></h1>'
++'<p class="mut">代理制非批发：代理一键铺货/一件代发、客户付总部 Mercado Pago、总部发货、代理赚佣金。佣金规则/结算/提现唯一入口在财务，本中心资金只读跳转。全部示意数据。</p>'
++'<div class="chips">'+[['代理列表','已有'],['入驻审核','已有'],['实名认证','待整改'],['等级权益','已有'],['代理商城','已有'],['域名审核','已有'],['选品铺货监管','待整改'],['订单归属','已有'],['业绩排行','新增建议'],['资金查询(只读)','待整改'],['代理素材','已有'],['风控处罚','已有'],['只读预览代理后台','已有']]
+.map(([n,t],i)=>'<button class="chip'+(i===0?' on':'')+'" onclick="document.querySelectorAll(\'#v-agent .chip\').forEach(c=>c.classList.remove(\'on\'));this.classList.add(\'on\');toast(\''+n+'（'+t+'，示意）\')">'+n+' <span class="tag '+(t==='已有'?'':t==='待整改'?'y':'g')+'">'+t+'</span></button>').join('')+'</div>'
++'<div class="row"><input placeholder="搜索代理/商城/域名…" style="flex:1;min-width:160px"><select><option>状态</option><option>待审核</option><option>正常</option><option>冻结</option></select><select><option>等级</option></select></div>'
++'<table class="tbl" style="margin-top:10px"><tr><th>代理</th><th>等级权益</th><th>商城/域名</th><th>选品</th><th>本月业绩/订单归属</th><th>状态</th><th>操作</th></tr>'
++'<tr><td>示意代理 A</td><td><span class="gold">青铜 · 佣金档位见财务</span></td><td>已开通 / 子域名</td><td>已铺货 42 件</td><td>R$ 3.210 / 51单</td><td>实名已通过</td><td><button class="btn2" onclick="agentDetail()">详情</button></td></tr>'
++'<tr><td>示意申请人 B</td><td>—</td><td>未开通</td><td>—</td><td>—</td><td><span class="tag y">待审核证件</span></td><td><button class="btn2" onclick="agentAudit()">审核</button></td></tr>'
++'<tr><td>示意代理 C</td><td><span class="gold">白银</span></td><td>自有域名待审</td><td>已铺货 18 件</td><td>R$ 1.540 / 24单</td><td><span class="tag r">风控观察</span></td><td><button class="btn2" onclick="agentDetail()">详情</button></td></tr></table>'
++'<div class="cards" style="margin-top:10px"><div class="card"><b>示意代理 A</b> <span class="gold">青铜</span><div class="mut">商城已开通 · 本月 R$ 3.210 · 实名已通过</div><button class="btn2" onclick="agentDetail()">详情</button></div>'
++'<div class="card"><b>示意申请人 B</b><div class="mut">待审核证件</div><button class="btn2" onclick="agentAudit()">审核</button></div></div>';
+function agentDetail(){openDrawer('代理详情（示意）','<p>审核记录 · <span class="gold">等级权益</span> · 商城/域名 · 选品清单 · 订单归属 · 业绩 · 素材可见范围 · 风控记录</p>'
++'<p class="mut">资金查询只读：待结算佣金 R$ 312（示意）——<button class="btn2" onclick="closeDrawer();go(\'fin\',\'佣金结算\')">去财务中心处理（唯一入口）</button></p>'
++'<div class="row"><button class="btn2" onclick="toast(\'只读预览代理后台：不可代操作，预览写审计\')">只读预览代理后台</button>'
++'<button class="btn2" onclick="toast(\'风控处罚：冻结/降级必填原因+审计，资金动作走财务\')">风控处罚</button></div>')}
+function agentAudit(){openDrawer('入驻/实名审核（示意）','<p class="mut">CPF：证件正反面；CNPJ：Cartão CNPJ+Contrato Social+法人证件。活体服务商未接入——明示人工审核，不做假活体。</p>'
++'<label>审核意见（拒绝/需补充必填）<input placeholder="原因"></label><div class="row"><button class="btn" onclick="toast(\'已通过并通知申请人（示意），操作审计\')">通过</button>'
++'<button class="btn2" onclick="toast(\'已退回补充（示意）\')">需补充</button><button class="btn2" onclick="toast(\'已拒绝（示意）\')">拒绝</button></div>')}
+/* 财务 */
+document.getElementById('v-fin').innerHTML='<h1>财务中心 · 资金总览</h1>'
++'<p class="mut"><b>佣金规则/结算/提现唯一编辑入口在本中心</b>，动作级权限（查看/审核/付款分离）+全审计；代理中心只读引用。全部示意数据。</p>'
++'<h3>资金口径关系（示意）</h3><div class="formula">'
++[['销售额','R$ 21.410','下单口径'],['实际到账','R$ 19.860','MP结算'],['手续费','−R$ 812','支付渠道'],['税费','−R$ 1.285','预估/申报'],['退款冲销','−R$ 640','真实到账为准'],['商品成本','待完善','覆盖62%'],['物流费用','−R$ 1.930','承运商'],['佣金','−R$ 1.204','待结算'],['提现','−R$ 860','已付/待审3笔']]
+.map(x=>'<div class="card"><h3>'+x[0]+'</h3><div class="num" style="font-size:19px">'+x[1]+'</div><p class="mut">'+x[2]+'</p></div>').join('<span class="op">→</span>')
++'</div><div class="card" style="margin-top:12px"><h3>预计利润（非净利润）</h3><p class="mut">= 实际到账 − 手续费 − 税费 − 退款 − 商品成本 − 物流 − 佣金。成本覆盖不足100%或费用未确认时<b>不标净利润、不显示利润数字</b>，只列缺口项。提现是佣金的支付环节，不与佣金重复扣减。</p></div>'
++'<div id="finList"></div>';
+listPage('finList','佣金结算 / 提现审核','结算等待期、最低提现、每日上限在此配置；审核与付款动作分离。',
+['对象','类型','金额','状态','异常'],
+[['示意代理 A','佣金结算','R$ 312','<span class="tag y">待结算</span>','—'],
+['示意代理 C','提现申请','R$ 500','<span class="tag y">待审核</span>','Pix信息待核'],
+['示意代理 D','提现申请','R$ 360','<span class="tag r">付款失败</span>','禁止假成功·待重试']],
+['类型','状态'],['批量审核','导出对账'],
+{title:'资金详情/审核（示意）',body:'<p class="mut">动作级权限：查看≠审核≠付款；每步写审计，真实付款前须业主确认。</p><div class="row"><button class="btn" onclick="toast(\'审核通过（示意），付款为独立动作\')">审核通过</button><button class="btn2" onclick="toast(\'异常：付款失败保留原单重试，防重复付款（幂等）\')">异常处理</button></div>'});
+document.getElementById('finList').querySelector('h1').style.fontSize='19px';
+/* 营销/客户/系统：归属唯一入口 */
+function ownPage(id,title,cards){(document.getElementById('v-'+id)||document.getElementById(id)).innerHTML='<h1>'+title+'</h1><div class="grid">'
++cards.map(c=>'<div class="card"><h3>'+c[0]+'</h3><p class="mut">'+c[1]+'</p><button class="btn2" onclick="toast(\''+c[2]+'（示意）\')">'+c[2]+'</button></div>').join('')+'</div><p class="mut">全部示意数据。</p>'}
+ownPage('marketing','营销中心',[['活动折扣（唯一编辑）','本周特惠/满减等活动规则、折扣、起止在此配置；装修只选活动管展示，不改折扣。','新建活动'],
+['优惠券','与 Pix 折扣不叠加、取大者（已定规则，结账服务端重算）。','新建优惠券'],
+['推广链接/增长工具','弃购挽回、礼品卡、分群；效果数据回流工作台。','查看增长工具'],
+['渠道与数据','像素/GA/Ads/社媒授权；密钥仅超管，事件回传验证状态明示。','查看渠道状态'],
+['素材（共享）','素材统一数据源：营销/装修/商品/代理共享同一素材库，代理可见开关在此标注去向。','打开素材库']]);
+ownPage('customer','客户中心',[['真人实拍审核（唯一入口）','实拍墙内容审核在此；装修只管标题/显隐并互链。','审核实拍'],
+['评价审核（唯一入口）','评价审核/隐藏；结构化评分仅真实评价，不造假。','审核评价'],
+['客户CRM/会员','会员管理、改邮箱、发验证/重置链接、停用启用，审计留痕。','打开CRM'],
+['客户消息','客户侧通知查看；模板编辑在系统中心。','查看消息']]);
+ownPage('system','系统中心',[['运营开关：维护/全站暂停（唯一编辑）','维护模式、暂停下单/注册；危险开关二次确认，状态横幅全后台可见。','查看运营开关'],
+['通知模板（唯一编辑）','下单/发货/送达/退货模板 tpl*，变量说明+测试发送。','编辑模板'],
+['员工与权限','子账号、动作级权限（资金查看/审核/付款分离）、无权限明示页。','管理员工'],
+['邮件SMTP / SEO / 域名','密钥不回显只显「已配置」；SEO标题模板；域名绑定状态。','查看配置'],
+['操作日志/风控/合规','审计日志、风控处罚、数据权利；敏感字段脱敏。','查看日志']]);
+/* drawer/modal/toast */
+function openDrawer(t,body){document.getElementById('dtitle').textContent=t;document.getElementById('dbody').innerHTML=body;document.getElementById('drawer').style.display='block'}
+function closeDrawer(){document.getElementById('drawer').style.display='none'}
+function openModal(h){document.getElementById('modalBox').innerHTML=h;document.getElementById('modal').style.display='flex'}
+function closeModal(){document.getElementById('modal').style.display='none'}
+function toast(m){let t=document.createElement('div');t.textContent=m;t.style.cssText='position:fixed;bottom:96px;left:50%;transform:translateX(-50%);background:#111;color:#fff;padding:12px 18px;border-radius:12px;z-index:70;max-width:90vw;text-align:center';document.body.appendChild(t);setTimeout(()=>t.remove(),2800)}
+renderSide();syncBottom();renderMods();
+</script></body></html>
