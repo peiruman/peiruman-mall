@@ -203,7 +203,4 @@ body { -webkit-tap-highlight-color: transparent; }
   .pm-admin table { max-width: none; }
 }
 
-/* 个人中心/订单页手机上滑修复：横滑菜单不得撑宽页面；iOS 纵向滚动不被横滚区吞掉 */
-@media (max-width: 767px) {
-  html, body { overflow-y: auto; }
-}
+/* BUG-011: html+body 双 overflow-y:auto 在 iOS 形成双滚动容器致回弹，删除；只保留 overflow-x:clip 单滚动容器 */

@@ -15,7 +15,7 @@
 - 核心用例：7/7 通过（登录失败拒绝+代理/商家登录、顾客注册、代理实名审核、下单库存佣金、退款佣金冲销、提现审核打款、退出当前/所有/权限）。
 - Playwright E2E：19 通过、1 跳过（桌面跳过手机五栏用例）、0 失败，桌面+手机双项目。BUG-001~005 复测证据即上述用例。
 - 截图：test-results/screenshots/（home-desktop.png、home-mobile.png、admin-notifications.png）；JSON 报告 test-results/e2e-results.json（本地，不入更新包）。
-- 干净目录恢复验证：见备份包说明与交付消息（解压→npm ci→prisma→build→start→冒烟）。
+- 干净目录恢复验证：通过（备份包解压→npm ci→prisma generate/db push/seed→next build→start 3200→首页/parceiros 200、/api/auth/me 正常；演练解压时跳过 public/videos 与 .git 以省空间，包内完整）。
 
 ## 未测试标注（不得宣称完成）
 真实 Mercado Pago 收款/退款（截图 R$67.62 退款确认待用户 MP 后台确认）、真实邮件送达、iOS/Android 真机、代理域名真实绑定、活体服务商（未接入，人工审核）、批量下载跨域、商品详情逐个、真实结账全流程。

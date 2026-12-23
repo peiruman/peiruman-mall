@@ -75,7 +75,7 @@ export default function Header({ lang, announcement, categories = [], logoUrl }:
   const router = useRouter();
   useEffect(() => { setLoc(location.pathname + location.search); setMenu(false); setMega(null); }, [pathname]);
   useEffect(() => { // 吸顶收缩：下滑隐藏手机搜索/代理条/图标分类（滞回防抖动），公告条随页面滚走
-    const onScroll = () => setScrolled(prev => prev ? window.scrollY > 40 : window.scrollY > 160);
+    const onScroll = () => setScrolled(window.scrollY > 8); // BUG-011: 只加阴影，绝不收缩在流高度（收缩致页面高度突变、iOS滚动回弹）
     onScroll(); window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
@@ -206,28 +206,6 @@ export default function Header({ lang, announcement, categories = [], logoUrl }:
           </Link>
         </nav>
       </div>
-      <div className={`sm:hidden px-3 pb-2 flex items-center gap-2 ${scrolled ? "hidden" : ""}`}><SearchBox zh={zh} className="flex-1 min-w-0" />{langSwitch}</div>
-      {/* 手机搜索下方独立代理推广入口 */}
-      <div className={`md:hidden px-3 pb-2 ${scrolled ? "hidden" : ""}`}>
-        <Link href="/parceiros" className="flex min-h-[44px] items-center justify-between gap-2 rounded-full bg-black px-4 py-2 text-white">
-          <span className="min-w-0 truncate text-[12px] font-black uppercase tracking-[0.08em]">{zh ? "成为代理 · 你来卖，我们发货" : "Seja um Parceiro · Você vende, a gente entrega"}</span>
-          <span aria-hidden className="shrink-0 text-base leading-none">→</span>
-        </Link>
-      </div>
-      {/* 手机顶部双排图标分类（后台类目 sort/显隐/图标可配，空分类自动隐藏，5列均分适配320-430px） */}
-      <nav className={`md:hidden border-t border-neutral-100 ${scrolled ? "hidden" : ""}`} aria-label={zh ? "核心分类" : "Categorias principais"}>
-        <div className="grid grid-cols-5 px-1 py-1">
-          {mobileCats.map((c: any) => (
-            <Link key={c.id} href={`/produtos?categoria=${c.linkSlug}`}
-              className={`flex min-h-[62px] min-w-0 flex-col items-center justify-center gap-1 px-0.5 py-1.5 text-[10px] font-bold uppercase leading-tight tracking-wide ${isActive(`/produtos?categoria=${c.linkSlug}`) ? "text-black" : "text-neutral-600"}`}>
-              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${isActive(`/produtos?categoria=${c.linkSlug}`) ? "bg-black text-white" : "bg-neutral-100 text-neutral-800"}`}><CategoryIcon icon={c.icon} slug={c.linkSlug} /></span>
-              <span className="w-full truncate text-center">{zh ? c.nameZh : c.namePt}</span></Link>))}
-          <Link href="/produtos?oferta=1"
-            className="flex min-h-[62px] min-w-0 flex-col items-center justify-center gap-1 px-0.5 py-1.5 text-[10px] font-bold uppercase leading-tight tracking-wide text-red-600">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-50"><CategoryIcon icon="tag" /></span>
-            <span className="w-full truncate text-center">{zh ? "优惠" : "Ofertas"}</span></Link>
-        </div>
-      </nav>
       {/* 第三层：桌面单行导航（全部分类下拉 + 精简一级 + 右侧黑胶囊），nowrap 不溢出 */}
       <nav className="relative hidden md:block border-t border-neutral-100" aria-label={zh ? "分类导航" : "Categorias"} onMouseLeave={() => openMega(null)}>
         <div className="max-w-7xl mx-auto px-4 lg:px-6 flex flex-nowrap items-center gap-0.5 py-0.5 text-[12px] font-extrabold uppercase tracking-normal">
@@ -299,6 +277,31 @@ export default function Header({ lang, announcement, categories = [], logoUrl }:
               </div>
             </div>
           </div>)}
+      </nav>
+      </div>
+      {/* BUG-011: 手机搜索/代理/分类在吸顶区外，随页面自然滚走，不收缩高度 */}
+      <div className={`print:hidden bg-white ${isConta ? "hidden" : ""}`}>
+      <div className={`sm:hidden px-3 pb-2 flex items-center gap-2 `}><SearchBox zh={zh} className="flex-1 min-w-0" />{langSwitch}</div>
+      {/* 手机搜索下方独立代理推广入口 */}
+      <div className={`md:hidden px-3 pb-2 `}>
+        <Link href="/parceiros" className="flex min-h-[44px] items-center justify-between gap-2 rounded-full bg-black px-4 py-2 text-white">
+          <span className="min-w-0 truncate text-[12px] font-black uppercase tracking-[0.08em]">{zh ? "成为代理 · 你来卖，我们发货" : "Seja um Parceiro · Você vende, a gente entrega"}</span>
+          <span aria-hidden className="shrink-0 text-base leading-none">→</span>
+        </Link>
+      </div>
+      {/* 手机顶部双排图标分类（后台类目 sort/显隐/图标可配，空分类自动隐藏，5列均分适配320-430px） */}
+      <nav className={`md:hidden border-t border-neutral-100 `} aria-label={zh ? "核心分类" : "Categorias principais"}>
+        <div className="grid grid-cols-5 px-1 py-1">
+          {mobileCats.map((c: any) => (
+            <Link key={c.id} href={`/produtos?categoria=${c.linkSlug}`}
+              className={`flex min-h-[62px] min-w-0 flex-col items-center justify-center gap-1 px-0.5 py-1.5 text-[10px] font-bold uppercase leading-tight tracking-wide ${isActive(`/produtos?categoria=${c.linkSlug}`) ? "text-black" : "text-neutral-600"}`}>
+              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${isActive(`/produtos?categoria=${c.linkSlug}`) ? "bg-black text-white" : "bg-neutral-100 text-neutral-800"}`}><CategoryIcon icon={c.icon} slug={c.linkSlug} /></span>
+              <span className="w-full truncate text-center">{zh ? c.nameZh : c.namePt}</span></Link>))}
+          <Link href="/produtos?oferta=1"
+            className="flex min-h-[62px] min-w-0 flex-col items-center justify-center gap-1 px-0.5 py-1.5 text-[10px] font-bold uppercase leading-tight tracking-wide text-red-600">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-50"><CategoryIcon icon="tag" /></span>
+            <span className="w-full truncate text-center">{zh ? "优惠" : "Ofertas"}</span></Link>
+        </div>
       </nav>
       </div>
       {/* 移动端汉堡抽屉 */}

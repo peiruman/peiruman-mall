@@ -273,7 +273,7 @@ export default function Checkout() {
           </section>
         </div>
         <aside className="md:col-span-2">
-          <div className="border rounded-2xl p-5 space-y-3 sticky top-28">
+          <div className="border rounded-2xl p-5 space-y-3 md:sticky md:top-28">
             <h2 className="font-black">{zh ? "订单摘要" : "Resumo"}</h2>
             {items.map((i, idx) => <div key={idx} className="flex justify-between text-sm"><span className="line-clamp-2 pr-2">{i.qty}x {i.name}{i.variantName ? ` (${i.variantName})` : ""}</span><span>{brl((quote?.items?.[idx]?.unitPrice ?? i.price) * i.qty)}</span></div>)}
             <div className="flex gap-2 pt-2">
