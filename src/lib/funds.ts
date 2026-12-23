@@ -1,7 +1,7 @@
 // 资金规则（迁移自旧系统已测逻辑）：退款冻结 / 退款自动扣佣金（含团队）/ 已提现追偿负余额
 // 安全：冻结/解冻/扣佣全部条件抢占 + 按 ref 幂等，重复调用/并发调用不重复记流水、不重复扣佣。
 import { db } from "./db";
-const round2 = (n: number) => Math.round(n * 100) / 100;
+import { round2, mulRate, subMoney, sumMoney } from "./money";
 
 // 未确认收货申请退款：立即冻结订单资金（代理佣金冻结不可提现，商家待结算冻结）
 export async function freezeOrderFunds(orderId: string, ref: string) {
@@ -17,9 +17,11 @@ export async function freezeOrderFunds(orderId: string, ref: string) {
     const r = await db.commission.updateMany({ where: { id: c.id, status: c.status },
       data: { status: "frozen", frozenFrom: c.status } });
     if (!r.count) continue;
-    await db.agentWalletTx.create({ data: { agentId: c.agentId, amount: -c.amount, type: "freeze", ref,
+    const freezeCycle = await db.agentWalletTx.count({ where: { agentId: c.agentId, type: "freeze", ref } });
+    await db.agentWalletTx.create({ data: { agentId: c.agentId, amount: -round2(c.amount), type: "freeze", ref,
+      idempotencyKey: `freeze:${ref}:${c.id}:${freezeCycle}`,
       note: `退款申请冻结佣金（订单 ${order.code}）` } });
-    frozen += c.amount;
+    frozen = sumMoney([frozen, c.amount]);
   }
   return { frozen: round2(frozen), orderFrozen: order.total };
 }
@@ -33,7 +35,9 @@ export async function unfreezeOrderFunds(orderId: string, ref: string) {
     const r = await db.commission.updateMany({ where: { id: c.id, status: "frozen" },
       data: { status: c.frozenFrom || "pending", frozenFrom: null } });
     if (!r.count) continue;
-    await db.agentWalletTx.create({ data: { agentId: c.agentId, amount: c.amount, type: "unfreeze", ref,
+    const unfreezeCycle = await db.agentWalletTx.count({ where: { agentId: c.agentId, type: "unfreeze", ref } });
+    await db.agentWalletTx.create({ data: { agentId: c.agentId, amount: round2(c.amount), type: "unfreeze", ref,
+      idempotencyKey: `unfreeze:${ref}:${c.id}:${unfreezeCycle}`,
       note: `资金解冻（订单 ${order.code}）` } });
   }
   await db.order.updateMany({ where: { id: orderId, fundsFrozen: true },
@@ -58,17 +62,19 @@ export async function deductCommissionOnRefund(orderId: string, refundAmount: nu
     let deducted = 0, debt = 0;
     for (const c of comms) {
       if (c.amount <= 0) continue;
-      const cut = round2(c.amount * ratio);
+      const cut = mulRate(c.amount, ratio); // 整数分比例扣佣
       if (cut <= 0) continue;
       if (c.status === "withdrawn") {
         // 已提现：记负余额追偿（available 负数，提现自动被余额校验拦截，后续佣金先抵扣）
         await tx.commission.create({ data: { agentId: c.agentId, orderId, amount: -cut, type: "recovery",
-          status: "available", note: `退款追偿 ${ref}（佣金已提现）` } });
+          status: "available", idempotencyKey: `recovery:${ref}:${c.id}`,
+          note: `退款追偿 ${ref}（佣金已提现）` } });
         await tx.agentWalletTx.create({ data: { agentId: c.agentId, amount: -cut, type: "recovery_debt", ref,
+          idempotencyKey: `recovery_debt:${ref}:${c.id}`,
           note: `退款扣佣追偿（订单 ${order.code}，佣金已提现记负余额）` } });
-        debt += cut;
+        debt = sumMoney([debt, cut]);
       } else {
-        const remain = round2(c.amount - cut);
+        const remain = subMoney(c.amount, cut);
         const r = await tx.commission.updateMany({ where: { id: c.id, status: c.status, amount: c.amount }, data: remain <= 0
           ? { amount: 0, status: "reversed", frozenFrom: null }
           : { amount: remain,
@@ -78,9 +84,10 @@ export async function deductCommissionOnRefund(orderId: string, refundAmount: nu
               frozenFrom: (c.note || "").includes("self_purchase") ? (c.frozenFrom || "pending") : null } });
         if (!r.count) continue;
         await tx.agentWalletTx.create({ data: { agentId: c.agentId, amount: -cut, type: "refund_deduct", ref,
+          idempotencyKey: `refund_deduct:${ref}:${c.id}`,
           note: `退款自动扣佣金（订单 ${order.code}）` } });
       }
-      deducted += cut;
+      deducted = sumMoney([deducted, cut]);
     }
     await tx.order.update({ where: { id: orderId }, data: { fundsFrozen: false, frozenAmount: 0 } });
     return { deducted: round2(deducted), debt: round2(debt) };

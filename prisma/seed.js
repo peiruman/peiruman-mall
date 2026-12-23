@@ -152,8 +152,11 @@ async function main() {
       agentPriceGold: Math.round(prod.agentPrice * 0.85 * 100) / 100,
       minSellPrice: Math.round(prod.price * 0.85 * 100) / 100 } });
   if (profile) {
+  // 演示证件/Pix 以明文种子（存量兼容口径）；正式/演示库种子后跑 prisma/encrypt-cpf-pix.js 加密。
+  // 已加密时不回写明文，避免覆盖密文与盲索引不一致。
   await db.agentProfile.update({ where: { id: profile.id }, data: {
-    document: "52998224725", documentType: "cpf", identityStatus: "approved", identitySubmittedAt: new Date(), identityReviewedAt: new Date(),
+    ...(String(profile.document || "").startsWith("enc:v1:") ? {} : { document: "52998224725" }),
+    documentType: "cpf", identityStatus: "approved", identitySubmittedAt: new Date(), identityReviewedAt: new Date(),
     customDomain: "loja-demo.peiruman.com.br", domainStatus: "approved", sslStatus: "active", domainRequestedAt: new Date(), domainReviewedAt: new Date(),
     inviteCode: "PM-DEMO01", whatsapp: "5511999999999",
     announcementPt: "Bem-vindo à minha loja! Cupom LOJA10 = 10% OFF 🎁",
@@ -162,7 +165,7 @@ async function main() {
   const subUser = await db.user.upsert({ where: { email: "subagente@peiruman.com.br" }, update: {},
     create: { email: "subagente@peiruman.com.br", name: "Sub Agente Demo", role: "agent", passwordHash: hashPassword(process.env.DEMO_AGENT_PASSWORD || "agente123") } });
   const subProfile = await db.agentProfile.upsert({ where: { userId: subUser.id },
-    update: { invitedById: profile.id, document: "11222333000181", documentType: "cnpj", identityStatus: "approved" },
+    update: { invitedById: profile.id, documentType: "cnpj", identityStatus: "approved" },
     create: { userId: subUser.id, slug: "demo-sub", storeName: "Loja da Maria", template: "clean", level: "bronze",
       commissionRate: 0.10, status: "approved", invitedById: profile.id, inviteCode: "PM-SUB001",
       document: "11222333000181", documentType: "cnpj", identityStatus: "approved", identitySubmittedAt: new Date(), identityReviewedAt: new Date() } });

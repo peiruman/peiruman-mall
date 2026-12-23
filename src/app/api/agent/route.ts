@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { decryptSettingValue, encryptField, decryptField } from "@/lib/fieldCrypto";
+import { decryptSettingValue, encryptField, decryptField, sensitivePair, sensitiveWhere, plainSensitive, normalizeSensitive, SENSITIVE_CONTEXTS } from "@/lib/fieldCrypto";
+import { round2, subMoney } from "@/lib/money";
 import { getCurrentUser, verifyPassword } from "@/lib/auth";
 import { checkPrice, levelCost, logPrice, logOp } from "@/lib/pricing";
 import { variantFloor } from "@/lib/inventory";
@@ -239,7 +240,9 @@ export async function POST(req: Request) {
       case "listing.remove":
         await db.agentProduct.deleteMany({ where: { id: b.id, agentId: agent.id } }); break;
       case "store.update": { // 分阶段：未实名可保存装修草稿（店铺不公开）；改 Pix 收款键须已开通+登录密码二次验证+商家审核
-        const pixChangedEarly = b.pixKey !== undefined && b.pixKey !== agent.pixKey;
+        const currentPixPlain = plainSensitive(agent.pixKey, SENSITIVE_CONTEXTS.agentPixKey);
+        const pixChangedEarly = b.pixKey !== undefined
+          && normalizeSensitive(b.pixKey, SENSITIVE_CONTEXTS.agentPixKey) !== normalizeSensitive(currentPixPlain, SENSITIVE_CONTEXTS.agentPixKey);
         if (pixChangedEarly) {
           const r = needApproved(); if (r) return r;
           if (!b.currentPassword || !verifyPassword(String(b.currentPassword), user.passwordHash))
@@ -254,11 +257,12 @@ export async function POST(req: Request) {
           if (g) return NextResponse.json({ error: g, code: "PLAN_REQUIRED" }, { status: 403 });
         }
         // Pix 收款键变更须商家审核：新键进 pending，审核前提现仍用旧键
-        const pixChanged = b.pixKey !== undefined && b.pixKey !== agent.pixKey;
+        const pixChanged = pixChangedEarly;
+        const pendingPair = sensitivePair(b.pixKey, SENSITIVE_CONTEXTS.agentPixKey);
         await db.agentProfile.update({ where: { id: agent.id }, data: {
           storeName: b.storeName || agent.storeName, template: isTemplateId(b.template) ? b.template : agent.template,
           avatarUrl: b.avatarUrl ?? agent.avatarUrl,
-          ...(pixChanged ? { pendingPixKey: b.pixKey || null, pixKeyStatus: "pending", pixKeyRejectReason: null } : {}),
+          ...(pixChanged ? { pendingPixKey: pendingPair.cipher, pendingPixKeyBlindIndex: pendingPair.blindIndex, pixKeyStatus: "pending", pixKeyRejectReason: null } : {}),
           announcementPt: b.announcementPt ?? agent.announcementPt, announcementZh: b.announcementZh ?? agent.announcementZh,
           whatsapp: b.whatsapp ?? agent.whatsapp } }); break; }
       case "section.save": { // 装修草稿：未实名可保存，公开店铺仍由实名门禁控制
@@ -342,10 +346,11 @@ export async function POST(req: Request) {
         const r = needApproved(); if (r) return r;
         await promoteMatureCommissions(); // 签收+7天到期佣金先放行
         const rules = await ruleSettings();
-        const amount = Math.round(parseFloat(b.amount) * 100) / 100;
-        if (!agent.pixKey)
+        const amount = round2(parseFloat(b.amount));
+        const agentPixPlain = plainSensitive(agent.pixKey, SENSITIVE_CONTEXTS.agentPixKey);
+        if (!agentPixPlain)
           return NextResponse.json({ error: "Cadastre e aguarde aprovação da chave Pix / 请先设置 Pix 收款键并等商家审核通过" }, { status: 400 });
-        if (b.pixKey && b.pixKey !== agent.pixKey)
+        if (b.pixKey && normalizeSensitive(b.pixKey, SENSITIVE_CONTEXTS.agentPixKey) !== normalizeSensitive(agentPixPlain, SENSITIVE_CONTEXTS.agentPixKey))
           return NextResponse.json({ error: "Chave Pix diferente da aprovada / 提现只能用已审核的 Pix 键，改键请在店铺设置提交审核" }, { status: 400 });
         if (!amount || amount <= 0)
           return NextResponse.json({ error: "Valor inválido / 提现金额无效" }, { status: 400 });
@@ -357,13 +362,15 @@ export async function POST(req: Request) {
           await db.$transaction(async (tx) => {
             const available = await tx.commission.aggregate({ where: { agentId: agent.id, status: "available" }, _sum: { amount: true } });
             const inFlight = await tx.withdrawal.aggregate({ where: { agentId: agent.id, status: { in: ["pending", "approved"] } }, _sum: { amount: true } });
-            const balance = Math.round(((available._sum.amount || 0) - (inFlight._sum.amount || 0)) * 100) / 100;
+            const balance = subMoney(available._sum.amount || 0, inFlight._sum.amount || 0);
             if (amount > balance) throw new Error(`INSUFFICIENT:${balance.toFixed(2)}`);
             const since = new Date(Date.now() - 24 * 3600e3);
             const last24 = await tx.withdrawal.aggregate({ where: { agentId: agent.id, createdAt: { gte: since }, status: { in: ["pending", "approved", "paid"] } }, _sum: { amount: true } });
             if ((last24._sum.amount || 0) + amount > rules.withdrawDailyLimit)
               throw new Error(`DAILY_LIMIT:${(last24._sum.amount || 0).toFixed(2)}`);
-            await tx.withdrawal.create({ data: { agentId: agent.id, amount, pixKey: agent.pixKey! } });
+            const withdrawalPixPair = sensitivePair(agentPixPlain, SENSITIVE_CONTEXTS.withdrawalPixKey);
+            await tx.withdrawal.create({ data: { agentId: agent.id, amount,
+              pixKey: withdrawalPixPair.cipher!, pixKeyBlindIndex: withdrawalPixPair.blindIndex } });
           });
         } catch (e: any) {
           const msg = String(e?.message || "");
@@ -395,10 +402,11 @@ export async function POST(req: Request) {
           contrato = validateIdentityFile(b.contratoSocialData, true);
           if (!contrato.ok) return NextResponse.json({ error: "Envie o Contrato Social / 请上传 Contrato Social（公司章程）" }, { status: 400 });
         }
-        const duplicate = await db.agentProfile.findFirst({ where: { document: doc.digits, NOT: { id: agent.id } } });
+        const duplicate = await db.agentProfile.findFirst({ where: { ...sensitiveWhere("document", "documentBlindIndex", doc.digits, SENSITIVE_CONTEXTS.agentDocument), NOT: { id: agent.id } } });
         if (duplicate) return NextResponse.json({ error: "CPF/CNPJ já cadastrado / 该 CPF/CNPJ 已被其他代理使用" }, { status: 400 });
+        const identityDocPair = sensitivePair(doc.digits, SENSITIVE_CONTEXTS.agentDocument);
         await db.agentProfile.update({ where: { id: agent.id }, data: {
-          document: doc.digits, documentType: doc.type, identityStatus: "pending",
+          document: identityDocPair.cipher, documentBlindIndex: identityDocPair.blindIndex, documentType: doc.type, identityStatus: "pending",
           identityRejectReason: null, identitySubmittedAt: new Date(), identityReviewedAt: null,
           applicationDraftJson: null, applicationStep: 5, draftUpdatedAt: null } });
         // 证件图片 AES-GCM 加密落库（AAD 绑定代理+字段），审核查看时透明解密
@@ -492,7 +500,7 @@ export async function POST(req: Request) {
         const doc = await db.identityDocument.findUnique({ where: { agentId: agent.id } });
         if (!doc) return NextResponse.json({ error: "Envie primeiro o documento / 请先提交证件照片再做人脸比对" }, { status: 400 });
         await db.identityDocument.update({ where: { agentId: agent.id }, data: { selfieData: encryptField(b.selfieData, `identity:${agent.id}:selfieData`), selfieMime: img.mimeType } });
-        const result: any = await verifyFaceWithProvider(b.selfieData, decryptField(doc.imageData, `identity:${agent.id}:imageData`), agent.document);
+        const result: any = await verifyFaceWithProvider(b.selfieData, decryptField(doc.imageData, `identity:${agent.id}:imageData`), plainSensitive(agent.document, SENSITIVE_CONTEXTS.agentDocument) || null);
         const now = new Date();
         if (result.mode === "provider" && result.passed) {
           await db.agentProfile.update({ where: { id: agent.id }, data: { faceStatus: "passed", faceScore: result.score,

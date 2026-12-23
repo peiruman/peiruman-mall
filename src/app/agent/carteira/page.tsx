@@ -7,6 +7,7 @@ import WithdrawForm from "./WithdrawForm";
 import { ActionBtn } from "@/components/AdminUI";
 import Link from "next/link";
 import { promoteMatureCommissions } from "@/lib/rules";
+import { plainSensitive, SENSITIVE_CONTEXTS } from "@/lib/fieldCrypto";
 export const dynamic = "force-dynamic";
 
 const COMMISSION_STATUS: Record<string, [string, string]> = {
@@ -145,7 +146,7 @@ export default async function AgentWallet() {
           {withdrawals.map(w => <div key={w.id} className="flex items-center gap-3 py-3 text-sm">
             <div className="min-w-0 flex-1">
               <div className="font-black">{brl(w.amount)}</div>
-              <div className="truncate text-xs text-neutral-400">Pix {maskPix(w.pixKey)} · {date(w.createdAt)}</div>
+              <div className="truncate text-xs text-neutral-400">Pix {maskPix(plainSensitive(w.pixKey, SENSITIVE_CONTEXTS.withdrawalPixKey))} · {date(w.createdAt)}</div>
             </div>
             <span className="shrink-0 rounded-full bg-neutral-100 px-2.5 py-1 text-[11px] font-bold text-neutral-700">{label(WITHDRAWAL_STATUS, w.status, zh)}</span>
           </div>)}

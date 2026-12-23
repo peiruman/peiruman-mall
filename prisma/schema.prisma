@@ -1,6 +1,10 @@
 // PEIRUMAN 商城数据模型
 // 本地默认 SQLite；正式上线在 .env 把 DATABASE_URL 换成 PostgreSQL，
 // 并把下面 provider 改为 "postgresql" 后执行 npx prisma db push
+// A2 金额精度：金额列暂保留 Float（Decimal 在 SQLite 不受支持，切 PG 后再迁，
+// 评估见 src/lib/money.ts 头注）；写入整分、汇总按分，防重复靠唯一约束/幂等键。
+// A2 敏感字段：CPF/CNPJ 与 Pix 键原列存 AES-GCM 密文（enc:v1:...），*BlindIndex
+// 为 HMAC 盲索引做等值查询/查重；明文旧值读点兼容，迁移 prisma/encrypt-cpf-pix.js。
 generator client {
   provider = "prisma-client-js"
 }
@@ -19,7 +23,8 @@ model User {
   adminRole       String? // super | operator | finance | marketing（商家子账号角色）
   permissionsJson String        @default("[]") // 角色权限点 JSON 数组，super 拥有全部
   phone           String?
-  document        String?       @unique // 买家 CPF/CNPJ（仅数字，一证一号，注册必填）
+  document        String?       @unique // 买家 CPF/CNPJ（A2 起存 AES-GCM 密文；明文旧值兼容读）
+  documentBlindIndex String?    @unique // CPF/CNPJ HMAC 盲索引（一证一号查重/找回，见 fieldCrypto）
   documentType    String? // cpf | cnpj
   tokenVersion    Int           @default(0) // 改密/停权后递增，旧会话 token 立即失效
   mustChangePassword Boolean    @default(false) // 代理审核通过后置 true：首次登录强制改密，改完才进代理后台
@@ -45,13 +50,16 @@ model AgentProfile {
   level          String              @default("bronze") // bronze | silver | gold
   commissionRate Float               @default(0.10) // 佣金率（按售价）
   status         String              @default("pending") // pending | approved | rejected
-  pixKey         String? // 已审核生效的 Pix 收款键
-  pendingPixKey  String? // 待审核的新 Pix 键（变更须商家审核，审核前提现仍用旧键）
+  pixKey         String? // 已审核生效的 Pix 收款键（A2 起存 AES-GCM 密文）
+  pixKeyBlindIndex String? // Pix 键 HMAC 盲索引（核对/查重）
+  pendingPixKey  String? // 待审核的新 Pix 键（密文；变更须商家审核，审核前提现仍用旧键）
+  pendingPixKeyBlindIndex String?
   pixKeyStatus   String  @default("approved") // approved | pending | rejected
   pixKeyRejectReason String?
   agreementVersion String? // 已确认的代理协议版本（留档）
   agreementAcceptedAt DateTime?
-  document       String? // CPF/CNPJ（仅存数字）
+  document       String? // CPF/CNPJ（A2 起存 AES-GCM 密文）
+  documentBlindIndex String? // CPF/CNPJ HMAC 盲索引
   documentType   String? // cpf | cnpj
   identityStatus String  @default("unsubmitted") // unsubmitted|draft|pending|needs_supplement|approved|rejected
   applicationDraftJson String? // 申请草稿（身份类型/店铺名等非证件字段，续填用）
@@ -101,6 +109,8 @@ model AgentProfile {
   channels       AgentChannel[]
   taskProgress   AgentTaskProgress[]
   walletTxs      AgentWalletTx[]
+  @@index([documentBlindIndex])
+  @@index([pixKeyBlindIndex])
 }
 
 // 代理实名证件（图片以 data URL 存库，避免公开目录暴露；正式大流量建议迁移对象存储）
@@ -250,7 +260,8 @@ model Order {
   customerName  String
   customerEmail String
   customerPhone String?
-  document      String? // CPF/CNPJ（开 NF-e 用）
+  document      String? // CPF/CNPJ（开 NF-e 用；A2 起存 AES-GCM 密文）
+  documentBlindIndex String? // CPF/CNPJ HMAC 盲索引
   addressJson   String // {cep,street,number,complement,district,city,uf}
   subtotal      Float
   freight       Float        @default(0)
@@ -259,7 +270,7 @@ model Order {
   paymentMethod String // pix | card | boleto
   installments  Int          @default(1)
   paymentStatus String       @default("pending") // pending | paid | failed | refunded
-  paymentId     String? // Mercado Pago 支付ID
+  paymentId     String? @unique // Mercado Pago 支付ID（A2 唯一约束：一笔支付只能绑一单，防重复回调串单；SQLite 多 NULL 不冲突）
   refundId      String? // Mercado Pago 退款ID（无此ID不得称MP退款成功）
   refundStatus  String? // MP退款状态 pending|approved|refunded|processed|failed 等原文
   refundAmount  Float? // MP实际退款金额
@@ -304,6 +315,7 @@ model Order {
   returns       ReturnRequest[]
   trackingEvents TrackingEvent[]
   invoices      Invoice[]
+  @@index([documentBlindIndex])
 }
 
 model OrderItem {
@@ -335,6 +347,7 @@ model Commission {
   status    String       @default("pending") // pending | available | frozen 冻结 | withdrawn | reversed
   frozenFrom String? // 冻结前状态，解冻时恢复
   availableAt DateTime? // 可提现时间：签收+7天退货期后（到期懒触发转 available）
+  idempotencyKey String? @unique // A2 幂等键（如 sale:{orderId}:{agentId}），DB 层防重复记佣
   createdAt DateTime     @default(now())
 }
 
@@ -343,7 +356,8 @@ model Withdrawal {
   agentId   String
   agent     AgentProfile @relation(fields: [agentId], references: [id])
   amount    Float
-  pixKey    String
+  pixKey    String // A2 起存 AES-GCM 密文（申请时快照）
+  pixKeyBlindIndex String?
   status    String       @default("pending") // pending | approved | paid | rejected
   createdAt DateTime     @default(now())
 }
@@ -652,9 +666,11 @@ model CustomerWithdrawal {
   user         User      @relation(fields: [userId], references: [id])
   email        String
   amount       Float
-  pixKey       String
+  pixKey       String // A2 起存 AES-GCM 密文
+  pixKeyBlindIndex String?
   pixKeyType   String    @default("cpf") // cpf|cnpj|email|phone|random
-  document     String    // 申请时账户绑定的 CPF/CNPJ 快照（防欺诈核对）
+  document     String    // 申请时账户绑定的 CPF/CNPJ 快照（A2 起存密文，防欺诈核对）
+  documentBlindIndex String?
   documentType String    @default("cpf")
   status       String    @default("pending") // pending|approved|paid|rejected|cancelled
   rejectReason String?
@@ -670,6 +686,7 @@ model WalletTransaction {
   amount    Float // 正=入账
   type      String   @default("return_refund")
   ref       String   @default("")
+  idempotencyKey String? @unique // A2 幂等键（如 checkout_deduct:{code}:{email}），DB 层防重复流水
   createdAt DateTime @default(now())
 }
 // 站内通知（退货等事件同步代理/商家）
@@ -712,6 +729,7 @@ model AgentWalletTx {
   amount    Float // 正=入账 负=扣减/追偿
   type      String // freeze | unfreeze | refund_deduct | recovery_debt
   ref       String       @default("") // 订单号/退货单号
+  idempotencyKey String? @unique // A2 幂等键（如 refund_deduct:{ref}:{agentId}），DB 层防重复扣佣流水
   note      String       @default("")
   createdAt DateTime     @default(now())
 }

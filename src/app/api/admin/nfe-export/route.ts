@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission, logOp } from "@/lib/pricing";
 import { csvCell } from "@/lib/csv";
+import { plainSensitive, SENSITIVE_CONTEXTS } from "@/lib/fieldCrypto";
 // NF-e 发票字段导出 CSV：订单/客户 CPF-CNPJ/商品 NCM/金额，供开票 ERP 导入
 export async function GET() {
  try {
@@ -17,7 +18,7 @@ export async function GET() {
   const rows = [["pedido", "data", "cliente", "cpf_cnpj", "email", "cep", "cidade", "uf", "produto", "sku", "ncm", "qtd", "preco_unit", "total_pedido", "frete", "chave_nfe"]];
   for (const o of orders) {
     const addr = JSON.parse(o.addressJson || "{}");
-    for (const i of o.items) rows.push([o.code, o.createdAt.toISOString().slice(0, 10), o.customerName, o.document || "",
+    for (const i of o.items) rows.push([o.code, o.createdAt.toISOString().slice(0, 10), o.customerName, plainSensitive(o.document, SENSITIVE_CONTEXTS.orderDocument),
       o.customerEmail, addr.cep || "", addr.city || "", addr.uf || "", i.name, i.skuCode || "", i.product.ncm || "",
       String(i.qty), i.unitPrice.toFixed(2), o.total.toFixed(2), o.freight.toFixed(2), o.invoiceKey || ""]);
   }

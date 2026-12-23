@@ -1,6 +1,7 @@
 // 刷单/自购识别 + 代理处罚
 import crypto from "crypto";
 import { db } from "./db";
+import { plainSensitive, SENSITIVE_CONTEXTS } from "./fieldCrypto";
 export const hashAccount = (v?: string | null) => v ? crypto.createHash("sha256").update(String(v).replace(/\D/g, "") || String(v).toLowerCase()).digest("hex").slice(0, 24) : null;
 export async function assessOrderRisk(order: any, req: Request, body: any) {
   const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || req.headers.get("x-real-ip") || "";
@@ -11,8 +12,8 @@ export async function assessOrderRisk(order: any, req: Request, body: any) {
     const agent = await db.agentProfile.findUnique({ where: { slug: order.agentSlug }, include: { user: true } });
     if (agent) {
       const email = String(order.customerEmail || "").toLowerCase();
-      const doc = String(order.document || "").replace(/\D/g, "");
-      if (email === agent.user.email.toLowerCase() || (doc && doc === agent.document)) { flags.push("self_purchase"); score += 60; }
+      const doc = plainSensitive(order.document, SENSITIVE_CONTEXTS.orderDocument).replace(/\D/g, "");
+      if (email === agent.user.email.toLowerCase() || (doc && doc === plainSensitive(agent.document, SENSITIVE_CONTEXTS.agentDocument))) { flags.push("self_purchase"); score += 60; }
       const since = new Date(Date.now() - 30 * 864e5);
       const peers = await db.order.findMany({ where: { agentSlug: order.agentSlug, createdAt: { gte: since }, id: { not: order.id } },
         select: { buyerIp: true, deviceId: true, paymentAccountHash: true, customerEmail: true } });

@@ -7,7 +7,7 @@ import { ruleSettings } from "./rules";
 import { parseActivityConfig, activityDiscountActive, isActivityProduct } from "./activity";
 
 export class QuoteError extends Error { status = 400; }
-const round2 = (n: number) => Math.round(n * 100) / 100;
+import { round2 } from "./money"; // 优惠金额一律整数分口径，与下单/退款一致
 
 export async function computeQuote(b: any) {
   const items = b.items || [];

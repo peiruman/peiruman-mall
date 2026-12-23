@@ -14,8 +14,8 @@ import { redeemGiftCard } from "@/lib/growth";
 import { validateDocument } from "@/lib/identity";
 import { validateBrPhone, botSignals } from "@/lib/captcha";
 import { mailConfig } from "@/lib/mail";
-
-const round2 = (n: number) => Math.round(n * 100) / 100;
+import { round2, subMoney, mulRate, sumMoney } from "@/lib/money";
+import { sensitivePair, plainSensitive, SENSITIVE_CONTEXTS } from "@/lib/fieldCrypto";
 function requestHash(b: any) {
   const canon = { items: (b.items || []).map((i: any) => [i.productId, i.variantId || "", i.qty, i.agentSlug || ""]).sort(),
     email: String(b.form?.email || "").toLowerCase(), cep: b.form?.cep || "", method: b.method,
@@ -56,7 +56,7 @@ export async function POST(req: Request) {
   // 防虚假订单：下单邮箱锁定为账户邮箱；CPF 必填校验；WhatsApp 必填
   f.email = user.email;
   if (botSignals(b)) return NextResponse.json({ error: "Verificação falhou / 人机验证失败，请刷新重试", code: "BOT" }, { status: 400 });
-  const docDigits = String(f.document || (user as any).document || "").replace(/\D/g, "");
+  const docDigits = String(f.document || plainSensitive((user as any).document, SENSITIVE_CONTEXTS.userDocument) || "").replace(/\D/g, "");
   const docCheck = validateDocument(docDigits.length === 14 ? "cnpj" : "cpf", docDigits);
   if (!docCheck.ok) return NextResponse.json({ error: "CPF/CNPJ obrigatório e válido para emitir NF-e / 必须填写正确的 CPF/CNPJ（开票需要）", code: "DOCUMENT" }, { status: 400 });
   f.document = docCheck.digits;
@@ -75,8 +75,12 @@ export async function POST(req: Request) {
   const hourCount = await db.order.count({ where: { userId: user.id, createdAt: { gte: new Date(Date.now() - 3600e3) } } });
   if (hourCount >= 10) return NextResponse.json({ error: "Muitos pedidos em pouco tempo, aguarde. / 下单太频繁，请稍后再试", code: "ORDER_RATE" }, { status: 429 });
   // 老账户下单时补齐 CPF/手机绑定
-  if (!(user as any).document || !user.phone)
-    await db.user.update({ where: { id: user.id }, data: { document: (user as any).document || docCheck.digits, documentType: (user as any).documentType || docCheck.type, phone: user.phone || phoneCheck.digits } }).catch(() => {});
+  if (!(user as any).document || !user.phone) {
+    const backfillPair = sensitivePair(docCheck.digits, SENSITIVE_CONTEXTS.userDocument);
+    await db.user.update({ where: { id: user.id }, data: {
+      ...((user as any).document ? {} : { document: backfillPair.cipher, documentBlindIndex: backfillPair.blindIndex }),
+      documentType: (user as any).documentType || docCheck.type, phone: user.phone || phoneCheck.digits } }).catch(() => {});
+  }
   let q: any;
   try { q = await computeQuote(b); }
   catch (e: any) { return NextResponse.json({ error: e.message }, { status: e instanceof QuoteError ? 400 : 500 }); }
@@ -98,8 +102,8 @@ export async function POST(req: Request) {
   let walletUsed = Math.max(0, Math.min(Number(b.walletUsed) || 0, total));
   if (walletUsed > 0) {
     const agg = await db.walletTransaction.aggregate({ where: { email: f.email }, _sum: { amount: true } });
-    walletUsed = Math.round(Math.min(walletUsed, agg._sum.amount || 0) * 100) / 100;
-    total = Math.round((total - walletUsed) * 100) / 100;
+    walletUsed = round2(Math.min(walletUsed, agg._sum.amount || 0));
+    total = subMoney(total, walletUsed);
   }
   // 草稿订单优惠：付款链接带来的折扣服务端校验后抵扣；草稿绑定邮箱时必须与下单账户一致
   let draftDiscount = 0, draftCode: string | null = null, draftRow: any = null;
@@ -108,8 +112,8 @@ export async function POST(req: Request) {
     if (draft && ["draft", "sent"].includes(draft.status) && (!draft.expiresAt || draft.expiresAt > new Date())) {
       if (draft.customerEmail && draft.customerEmail.toLowerCase() !== f.email)
         return NextResponse.json({ error: "Link de pagamento vinculado a outro e-mail / 该付款链接绑定了其他邮箱，请用绑定邮箱登录下单或联系商家", code: "DRAFT_EMAIL_MISMATCH" }, { status: 403 });
-      draftDiscount = Math.round(Math.min(draft.discount, total) * 100) / 100;
-      total = Math.round((total - draftDiscount) * 100) / 100; draftCode = draft.code; draftRow = draft;
+      draftDiscount = round2(Math.min(draft.discount, total));
+      total = subMoney(total, draftDiscount); draftCode = draft.code; draftRow = draft;
     }
   }
   let giftCardUsed = 0, giftCardCode: string | null = null;
@@ -181,7 +185,7 @@ export async function POST(req: Request) {
     const r = await redeemGiftCard(String(b.giftCardCode), total, code);
     if (!r.ok) { await rollbackClaims(); return NextResponse.json({ error: r.error }, { status: 400 }); }
     giftCardUsed = r.used; giftCardCode = r.code || null;
-    total = Math.round((total - giftCardUsed) * 100) / 100;
+    total = subMoney(total, giftCardUsed);
   }
   const timeoutMin = b.method === "boleto" ? 3 * 24 * 60 : await paymentTimeoutMinutes(); // boleto 1-3天到账，预留单独3天
   let order: any;
@@ -193,11 +197,12 @@ export async function POST(req: Request) {
         const agg = await tx.walletTransaction.aggregate({ where: { email: f.email }, _sum: { amount: true } });
         if ((agg._sum.amount || 0) < walletUsed - 0.001) throw new Error("WALLET_INSUFFICIENT");
       }
+      const orderDocPair = sensitivePair(b.form.document, SENSITIVE_CONTEXTS.orderDocument);
       const created = await tx.order.create({
         data: {
           code, userId: user?.id || null, agentSlug,
           customerName: b.form.name, customerEmail: b.form.email, customerPhone: b.form.phone || null,
-          document: b.form.document || null,
+          document: orderDocPair.cipher, documentBlindIndex: orderDocPair.blindIndex,
           addressJson: JSON.stringify({ cep: b.form.cep, street: b.form.street, number: b.form.number, complement: b.form.complement, district: b.form.district, city: b.form.city, uf: b.form.uf }),
           subtotal, freight, discount: discount + pixDiscount, total, walletUsed, giftCardCode, giftCardUsed, draftCode,
           paymentMethod: b.method, installments: b.installments || 1, couponCode: usedCoupon ? usedCoupon.code : null, channel: b.channel || null, clientRequestId, requestHash: hash, quoteId: b.quoteId || null,
@@ -206,7 +211,8 @@ export async function POST(req: Request) {
         },
       });
       if (walletUsed > 0)
-        await tx.walletTransaction.create({ data: { email: f.email, amount: -walletUsed, type: "checkout_deduct", ref: code } });
+        await tx.walletTransaction.create({ data: { email: f.email, amount: -walletUsed, type: "checkout_deduct", ref: code,
+          idempotencyKey: `checkout_deduct:${code}:${f.email}:0` } });
       return created;
     });
   } catch (e: any) { // 建单失败回滚库存/券/草稿/报价/礼品卡
@@ -256,10 +262,10 @@ export async function POST(req: Request) {
       const subsidy = Math.min(subsidyLeft, commission); subsidyLeft -= subsidy;
       commission = Math.max(0, commission - subsidy); // 代理补贴运费从佣金扣
       const selfPurchase = f.email === agent.user.email.toLowerCase()
-        || (!!docCheck.digits && docCheck.digits === agent.document)
+        || (!!docCheck.digits && docCheck.digits === plainSensitive(agent.document, SENSITIVE_CONTEXTS.agentDocument))
         || (slug === agentSlug && risk.flags.includes("self_purchase"));
       await db.commission.create({ data: { agentId: agent.id, orderId: order.id,
-        amount: Math.round(commission * 100) / 100,
+        amount: round2(commission), idempotencyKey: `sale:${order.id}:${agent.id}`,
         status: selfPurchase ? "frozen" : "pending", frozenFrom: selfPurchase ? "pending" : null,
         type: "sale",
         note: [selfPurchase ? "self_purchase 自购佣金冻结" : "",
@@ -269,9 +275,10 @@ export async function POST(req: Request) {
         const parent = await db.agentProfile.findUnique({ where: { id: agent.invitedById } });
         if (parent && parent.status === "approved" && parent.identityStatus === "approved") {
           const cfg = await db.agentLevelConfig.findUnique({ where: { level: parent.level } });
-          const teamAmount = Math.round(g.gross * netRatio * (cfg?.teamRate ?? 0.03) * 100) / 100;
+          const teamAmount = mulRate(g.gross * netRatio, cfg?.teamRate ?? 0.03);
           if (teamAmount > 0) await db.commission.create({ data: { agentId: parent.id, orderId: order.id,
-            amount: teamAmount, status: selfPurchase ? "frozen" : "pending",
+            amount: teamAmount, idempotencyKey: `team:${order.id}:${parent.id}`,
+            status: selfPurchase ? "frozen" : "pending",
             frozenFrom: selfPurchase ? "pending" : null, type: "team",
             note: `Equipe: ${agent.storeName}${selfPurchase ? " · self_purchase 自购冻结" : ""}` } });
         }

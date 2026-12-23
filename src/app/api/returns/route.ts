@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { notifyAgentBySlug, returnStatusLabel } from "@/lib/inventory";
 import { freezeOrderFunds, unfreezeOrderFunds } from "@/lib/funds";
 import { RETURN_REASONS, RETURN_TYPES, reasonLabel, typeLabel, returnDeadline } from "@/lib/returns";
+import { round2, sumMoney, subMoney } from "@/lib/money";
 
 // 消费者退货：7天内申请（CDC art.49），订单号+邮箱核验；寄回单号登记；查询进度
 export async function POST(req: Request) {
@@ -70,12 +71,12 @@ export async function POST(req: Request) {
       // returnedQty 已含本次数量，整单判断不再重复加本次（旧 bug）。
       const isFullReturn = order.items.every(oi => (returnedQty[oi.id] || 0) >= oi.qty);
       const discountShare = order.subtotal > 0 ? order.discount * (gross / order.subtotal) : 0;
-      let amount = Math.round((gross - discountShare + (isFullReturn ? order.freight : 0)) * 100) / 100;
+      let amount = round2(gross - discountShare + (isFullReturn ? order.freight : 0));
       // 累计退款上限 = 实付总额（MP 实付 + 钱包抵扣 + 礼品卡抵扣），扣已退/进行中金额
-      const totalPaid = Math.round((order.total + order.walletUsed + order.giftCardUsed) * 100) / 100;
+      const totalPaid = sumMoney([order.total, order.walletUsed, order.giftCardUsed]);
       const alreadyClaimed = order.returns.filter(r => !["rejected", "cancelled"].includes(r.status))
         .reduce((sum, r) => sum + r.refundAmount, 0);
-      amount = Math.min(amount, Math.max(0, Math.round((totalPaid - alreadyClaimed) * 100) / 100));
+      amount = Math.min(amount, Math.max(0, subMoney(totalPaid, alreadyClaimed)));
       if (amount <= 0) throw new Error("NO_AMOUNT");
       // 永久发放/退款不退货：退货商品全部为 noRestock 商品时自动不回库
       const prodIds = [...new Set(items.map((i: any) => order.items.find((o: any) => o.id === i.orderItemId)?.productId).filter(Boolean))];

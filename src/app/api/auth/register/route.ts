@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { encryptField } from "@/lib/fieldCrypto";
+import { encryptField, sensitivePair, sensitiveWhere, SENSITIVE_CONTEXTS } from "@/lib/fieldCrypto";
 import { hashPassword, createToken, setAuthCookie } from "@/lib/auth";
 import { validateDocument, validateIdentityImage } from "@/lib/identity";
 import { ruleSettings } from "@/lib/rules";
@@ -47,8 +47,8 @@ export async function POST(req: Request) {
     // 买家实名：CPF/CNPJ 必填且校验位正确，一证一号，防机器人/虚假订单
     doc = validateDocument(b.documentType || (String(b.document || "").replace(/\D/g, "").length === 14 ? "cnpj" : "cpf"), b.document);
     if (!doc.ok) return NextResponse.json({ error: doc.error || "CPF obrigatório / 必须填写 CPF", code: "DOCUMENT" }, { status: 400 });
-    const dupUser = await db.user.findFirst({ where: { document: doc.digits } });
-    const dupAgent = await db.agentProfile.findFirst({ where: { document: doc.digits } });
+    const dupUser = await db.user.findFirst({ where: sensitiveWhere("document", "documentBlindIndex", doc.digits, SENSITIVE_CONTEXTS.userDocument) });
+    const dupAgent = await db.agentProfile.findFirst({ where: sensitiveWhere("document", "documentBlindIndex", doc.digits, SENSITIVE_CONTEXTS.agentDocument) });
     if (dupUser || dupAgent) {
       const r = dupUser && dupUser.email === b.email ? await resendIfUnverified(b.email) : null;
       return NextResponse.json({ error: r?.resent
@@ -63,8 +63,8 @@ export async function POST(req: Request) {
     if (!doc.ok) return NextResponse.json({ error: doc.error }, { status: 400 });
     image = validateIdentityImage(b.identityImageData);
     if (!image.ok) return NextResponse.json({ error: image.error }, { status: 400 });
-    const duplicate = await db.agentProfile.findFirst({ where: { document: doc.digits } });
-    const dupUserDoc = await db.user.findFirst({ where: { document: doc.digits } });
+    const duplicate = await db.agentProfile.findFirst({ where: sensitiveWhere("document", "documentBlindIndex", doc.digits, SENSITIVE_CONTEXTS.agentDocument) });
+    const dupUserDoc = await db.user.findFirst({ where: sensitiveWhere("document", "documentBlindIndex", doc.digits, SENSITIVE_CONTEXTS.userDocument) });
     if (duplicate || dupUserDoc) return NextResponse.json({ error: "CPF/CNPJ já cadastrado como revendedor / 该 CPF/CNPJ 已注册代理" }, { status: 400 });
   }
   const exists = await db.user.findUnique({ where: { email: b.email } });
@@ -75,15 +75,18 @@ export async function POST(req: Request) {
       : "E-mail já cadastrado. Faça login; se ainda não confirmou, toque em reenviar na sua conta. / 该邮箱已注册，请登录；未验证的在账户页点重发。",
       code: "EMAIL_EXISTS", verificationResent: !!r?.resent }, { status: 400 });
   }
-  const user = await db.user.create({ data: { email: b.email, name: b.name, passwordHash: hashPassword(b.password), role, phone: phone.digits, document: doc?.digits || null, documentType: doc?.type || null } });
+  const userDocPair = sensitivePair(doc?.digits, SENSITIVE_CONTEXTS.userDocument); // CPF 密文+盲索引双写
+  const user = await db.user.create({ data: { email: b.email, name: b.name, passwordHash: hashPassword(b.password), role, phone: phone.digits, document: userDocPair.cipher, documentBlindIndex: userDocPair.blindIndex, documentType: doc?.type || null } });
   if (role === "agent" && doc && image) {
     const slug = (b.slug || b.name).toLowerCase().replace(/[^a-z0-9-]/g, "") || `loja-${user.id.slice(0, 6)}`;
     const slugTaken = await db.agentProfile.findUnique({ where: { slug } });
     const parent = b.inviteCode ? await db.agentProfile.findFirst({ where: { OR: [{ inviteCode: b.inviteCode }, { slug: b.inviteCode }] } }) : null;
+    const agentDocPair = sensitivePair(doc.digits, SENSITIVE_CONTEXTS.agentDocument);
+    const agentPixPair = sensitivePair(b.pixKey, SENSITIVE_CONTEXTS.agentPixKey);
     const profile = await db.agentProfile.create({ data: {
       userId: user.id, slug: slugTaken ? `${slug}-${user.id.slice(0, 4)}` : slug,
-      storeName: b.storeName || b.name, pixKey: b.pixKey || null,
-      document: doc.digits, documentType: doc.type, identityStatus: "pending", identitySubmittedAt: new Date(),
+      storeName: b.storeName || b.name, pixKey: agentPixPair.cipher, pixKeyBlindIndex: agentPixPair.blindIndex,
+      document: agentDocPair.cipher, documentBlindIndex: agentDocPair.blindIndex, documentType: doc.type, identityStatus: "pending", identitySubmittedAt: new Date(),
       status: "pending", agreementVersion: rules.agreementVersion, agreementAcceptedAt: new Date(), invitedById: parent?.id || null, inviteCode: `PM-${user.id.slice(0, 6).toUpperCase()}` } });
     await db.identityDocument.create({ data: {
       agentId: profile.id, fileName: String(b.identityImageName || "documento").slice(0, 120),

@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { getCurrentUser, createToken, setAuthCookie } from "@/lib/auth";
 import { validateDocument } from "@/lib/identity";
 import { ruleSettings } from "@/lib/rules";
+import { sensitivePair, sensitiveWhere, plainSensitive, SENSITIVE_CONTEXTS } from "@/lib/fieldCrypto";
 
 // 已登录顾客升级代理：给当前用户建 AgentProfile(pending)，角色切 agent。
 // 安全：一证一号——document 必须与本人账号证件一致（已绑定时），且不得被其他用户/代理占用；
@@ -21,24 +22,26 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Slug já usado, escolha outro / 该店铺链接已被占用，请换一个" }, { status: 400 });
   const doc = validateDocument(b.documentType || (String(b.document || "").replace(/\D/g, "").length === 14 ? "cnpj" : "cpf"), b.document);
   if (!doc.ok) return NextResponse.json({ error: doc.error || "CPF/CNPJ inválido / 证件号无效", code: "DOCUMENT" }, { status: 400 });
-  const myDoc = (user as any).document as string | null;
+  const myDoc = plainSensitive((user as any).document, SENSITIVE_CONTEXTS.userDocument) || null;
   if (myDoc && myDoc !== doc.digits)
     return NextResponse.json({ error: "Documento diferente do cadastrado na conta / 证件须与本人账号绑定的 CPF/CNPJ 一致" }, { status: 400 });
-  const dupAgent = await db.agentProfile.findFirst({ where: { document: doc.digits } });
-  const dupUser = await db.user.findFirst({ where: { document: doc.digits, NOT: { id: user.id } } });
+  const dupAgent = await db.agentProfile.findFirst({ where: sensitiveWhere("document", "documentBlindIndex", doc.digits, SENSITIVE_CONTEXTS.agentDocument) });
+  const dupUser = await db.user.findFirst({ where: { ...sensitiveWhere("document", "documentBlindIndex", doc.digits, SENSITIVE_CONTEXTS.userDocument), NOT: { id: user.id } } });
   if (dupAgent || dupUser)
     return NextResponse.json({ error: "CPF/CNPJ já cadastrado como revendedor / 该 CPF/CNPJ 已注册代理（一证一号）" }, { status: 400 });
   const rules = await ruleSettings();
   const parent = b.inviteCode ? await db.agentProfile.findFirst({ where: { OR: [{ inviteCode: String(b.inviteCode) }, { slug: String(b.inviteCode) }] } }) : null;
   const profile = await db.$transaction(async (tx) => {
+    const agentDocPair = sensitivePair(doc.digits, SENSITIVE_CONTEXTS.agentDocument);
+    const userDocPair = sensitivePair(doc.digits, SENSITIVE_CONTEXTS.userDocument);
     const prof = await tx.agentProfile.create({ data: {
       userId: user.id, slug, storeName,
-      document: doc.digits, documentType: doc.type,
+      document: agentDocPair.cipher, documentBlindIndex: agentDocPair.blindIndex, documentType: doc.type,
       identityStatus: "unsubmitted", status: "pending",
       agreementVersion: rules.agreementVersion, agreementAcceptedAt: new Date(),
       invitedById: parent?.id || null, inviteCode: `PM-${user.id.slice(0, 6).toUpperCase()}` } });
     await tx.user.update({ where: { id: user.id }, data: {
-      role: "agent", ...(myDoc ? {} : { document: doc.digits, documentType: doc.type }) } });
+      role: "agent", ...(myDoc ? {} : { document: userDocPair.cipher, documentBlindIndex: userDocPair.blindIndex, documentType: doc.type }) } });
     return prof;
   });
   setAuthCookie(createToken(user.id, "agent", user.tokenVersion));

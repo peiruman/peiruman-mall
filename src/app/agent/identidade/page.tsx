@@ -11,5 +11,6 @@ export default async function AgentIdentityPage() {
   const rules = await ruleSettings().catch(() => ({ agreementVersion: "2026-12-18" } as any));
   const safe = JSON.parse(JSON.stringify(agent));
   delete safe.pixKey; delete safe.pendingPixKey;
+  delete safe.documentBlindIndex; delete safe.pixKeyBlindIndex; delete safe.pendingPixKeyBlindIndex;
   return <AgentApplyWizard zh={zh} agent={safe} agreementVersion={rules.agreementVersion} />;
 }

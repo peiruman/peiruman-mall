@@ -32,8 +32,12 @@ export async function handleReversedPayment(order: OrderLike, pay: any, source: 
   for (const c of comms) {
     const r = await db.commission.updateMany({ where: { id: c.id, status: c.status },
       data: { status: "frozen", frozenFrom: c.status } });
-    if (r.count) await db.agentWalletTx.create({ data: { agentId: c.agentId, amount: -c.amount,
-      type: "freeze", ref: order.code, note: `MP ${state} 冻结佣金（订单 ${order.code}）` } }).catch(() => {});
+    if (r.count) {
+      const freezeCycle = await db.agentWalletTx.count({ where: { agentId: c.agentId, type: "freeze", ref: order.code } });
+      await db.agentWalletTx.create({ data: { agentId: c.agentId, amount: -c.amount,
+        type: "freeze", ref: order.code, idempotencyKey: `freeze:${order.code}:${c.id}:${freezeCycle}`,
+        note: `MP ${state} 冻结佣金（订单 ${order.code}）` } }).catch(() => {});
+    }
   }
   await db.notification.create({ data: { audience: "admin",
     titlePt: `Pagamento ${state} ${order.code}`, titleZh: `MP ${state === "charged_back" ? "拒付" : "退款"} ${order.code}`,

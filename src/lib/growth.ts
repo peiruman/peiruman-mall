@@ -4,7 +4,8 @@ import { db, getSettings } from "./db";
 import { sendMail, mailTemplate, siteBase } from "./mail";
 import { sendWhatsAppNotification } from "./marketing";
 
-export const round2 = (n: number) => Math.round(n * 100) / 100;
+import { round2 } from "./money";
+export { round2 };
 export const newToken = () => crypto.randomBytes(24).toString("base64url");
 export function giftCardCode() {
   const seg = () => crypto.randomBytes(2).toString("hex").toUpperCase();

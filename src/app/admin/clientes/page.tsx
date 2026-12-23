@@ -4,6 +4,7 @@ import { requirePermission } from "@/lib/adminGuard";
 import { CHANNELS, channelLabel } from "@/lib/pricing";
 import CustomerEmailTools from "@/components/CustomerEmailTools";
 import { getCurrentUser } from "@/lib/auth";
+import { plainSensitive, SENSITIVE_CONTEXTS } from "@/lib/fieldCrypto";
 export const dynamic = "force-dynamic";
 export default async function AdminClientes({ searchParams }: any) {
   await requirePermission("support"); // 服务端权限守卫：无 support 权限不查数据、跳回看板
@@ -17,6 +18,7 @@ export default async function AdminClientes({ searchParams }: any) {
     db.order.findMany({ where: { deletedAt: null }, orderBy: { createdAt: "asc" } }), // 升序：首单决定来源推导
     db.user.findMany({ where: { role: "customer" }, select: { id: true, email: true, createdAt: true, document: true, name: true, emailVerifiedAt: true, disabledAt: true, disabledReason: true, mustChangePassword: true } }),
     db.abandonedCart.findMany({ select: { status: true, subtotal: true } })]);
+  for (const m of members) (m as any).document = plainSensitive(m.document, SENSITIVE_CONTEXTS.userDocument) || null; // 解密供脱敏展示/搜索
   const memberByEmail = new Map(members.map(m => [m.email.toLowerCase(), m]));
   const map = new Map<string, any>();
   for (const o of orders) {

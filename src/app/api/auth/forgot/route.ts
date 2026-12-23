@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { sendPasswordResetEmail } from "@/lib/mail";
+import { sensitiveWhere, SENSITIVE_CONTEXTS } from "@/lib/fieldCrypto";
 // 限流防枚举：同IP+标识 60秒冷却、每小时最多3次（内存，单实例）
 const hits = new Map<string, number[]>();
 function limited(key: string) {
@@ -22,7 +23,7 @@ export async function POST(req: Request) {
   if (limited(`${ip}:${email || document}`))
     return NextResponse.json({ ok: true, message: generic }); // 统一提示不暴露限流/存在性
   const user = email ? await db.user.findUnique({ where: { email } })
-    : document.length >= 11 ? await db.user.findUnique({ where: { document } }) : null;
+    : document.length >= 11 ? await db.user.findFirst({ where: sensitiveWhere("document", "documentBlindIndex", document, SENSITIVE_CONTEXTS.userDocument) }) : null; // 盲索引找回，兼容明文旧值
   if (!user) return NextResponse.json({ ok: true, message: generic });
   await sendPasswordResetEmail(user.id, user.email);
   return NextResponse.json({ ok: true, message: generic, maskedEmail: maskEmail(user.email) });

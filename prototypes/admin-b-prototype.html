@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PEIRUMAN 商家后台 · B阶段原型（示意）</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--ink:#111;--bg:#f5f5f5;--card:#fff;--line:#e5e5e5;--mut:#666;--gold:#c6a15b;--ok:#1a7f37;--warn:#b45309;--bad:#c0392b;--r:12px}
+body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink);font-size:14px}
+button{font:inherit;cursor:pointer;border-radius:var(--r)}
+.btn{background:var(--ink);color:#fff;border:1px solid var(--ink);padding:10px 18px;font-weight:700;min-height:44px}
+.btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--ink)}
+.btn.soft{background:#fff;color:var(--ink);border:1px solid var(--line)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.tag{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;border:1px solid var(--line);background:#fff;white-space:nowrap}
+.tag.ok{color:var(--ok);border-color:#bfe3c8}.tag.warn{color:var(--warn);border-color:#f0d9ae}.tag.bad{color:var(--bad);border-color:#f2c4bd}
+.tag.gold{color:#8a6a2f;border-color:var(--gold);background:#fbf6ea;font-weight:700}
+.demo-bar{background:var(--ink);color:#fff;text-align:center;padding:7px 12px;font-size:12px}
+.demo-bar b{color:#fff}.demo-bar span{opacity:.65}
+/* layout */
+.shell{display:flex;min-height:calc(100dvh - 31px)}
+.side{width:232px;flex:none;background:#fff;border-right:1px solid var(--line);padding:18px 12px;position:sticky;top:0;height:calc(100dvh - 31px);overflow:auto}
+.logo{font-weight:900;letter-spacing:.14em;font-size:17px;padding:2px 10px}
+.logo small{display:block;letter-spacing:0;font-weight:400;color:var(--mut);font-size:12px;margin-top:3px}
+.nav{margin-top:18px;display:flex;flex-direction:column;gap:2px}
+.nav button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;padding:11px 10px;min-height:44px;color:var(--ink)}
+.nav button:hover{background:var(--bg)}
+.nav button.on{background:var(--ink);color:#fff;font-weight:700}
+.nav .n{margin-left:auto;font-size:12px;background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:0 8px}
+.nav button.on .n{background:#333;border-color:#333;color:#fff}
+.nav svg{flex:none}
+.main{flex:1;min-width:0;padding:22px 26px 90px;max-width:1240px;margin:0 auto;width:100%}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.top h1{font-size:24px;font-weight:900}
+.top .sub{color:var(--mut);width:100%;font-size:13px}
+.top .sp{flex:1}
+.search{border:1px solid var(--line);border-radius:var(--r);padding:10px 14px;min-height:44px;width:230px;background:#fff;font:inherit}
+.view{display:none}.view.on{display:block}
+/* workbench */
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:16px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+.card .k{color:var(--mut);font-size:12px}.card .v{font-size:26px;font-weight:900;white-space:nowrap;margin:5px 0 3px}
+.card .d{font-size:12px;color:var(--mut)}
+.grid2{display:grid;grid-template-columns:1.35fr 1fr;gap:14px;align-items:start}
+.sec-t{font-size:16px;font-weight:900;margin-bottom:4px}.sec-s{color:var(--mut);font-size:12px;margin-bottom:12px}
+.todo{display:flex;align-items:center;gap:12px;padding:13px 2px;border-top:1px solid var(--line);width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;min-height:52px}
+.todo:first-of-type{border-top:0}
+.todo .num{font-size:20px;font-weight:900;min-width:34px}
+.todo .tt{font-weight:700}.todo .td{color:var(--mut);font-size:12px}
+.todo .go{margin-left:auto;color:var(--mut)}
+.quick{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.quick button{background:#fff;border:1px solid var(--line);padding:16px 6px;min-height:76px;display:flex;flex-direction:column;align-items:center;gap:8px;font-weight:700}
+.quick button:hover{border-color:var(--ink)}
+/* decoration */
+.deco-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin:14px 0}
+.deco-bar .st{font-size:13px;color:var(--mut)}.deco-bar .st b{color:var(--ink)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.seg button{border:0;background:#fff;padding:10px 16px;min-height:44px;border-radius:0}
+.seg button.on{background:var(--ink);color:#fff;font-weight:700}
+.deco{display:grid;grid-template-columns:330px 1fr 320px;gap:14px;align-items:start}
+.mod-list{display:flex;flex-direction:column;gap:8px}
+.mod{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:10px;min-height:56px}
+.mod.sel{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.mod.dragging{opacity:.4}.mod.hidden-mod{opacity:.55}
+.mod .grip{cursor:grab;color:#aaa;padding:8px 2px;touch-action:none}
+.mod .mt{font-weight:700}.mod .md{color:var(--mut);font-size:12px}
+.mod .ops{margin-left:auto;display:flex;gap:2px}
+.icon-btn{background:none;border:0;width:40px;height:44px;display:grid;place-items:center;border-radius:var(--r)}
+.icon-btn:hover{background:var(--bg)}
+.preview-wrap{background:#e9e9e9;border:1px solid var(--line);border-radius:16px;padding:18px;display:flex;justify-content:center}
+.phone{width:390px;max-width:100%;background:#fff;border-radius:28px;border:1px solid #ccc;overflow:hidden;transition:width .25s}
+.phone.desktop{width:100%;border-radius:16px}
+.pv-ann{background:var(--ink);color:#fff;text-align:center;font-size:12px;padding:8px}
+.pv-head{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);font-weight:900;letter-spacing:.1em}
+.pv-mod{position:relative;border-bottom:1px solid var(--line);padding:16px;cursor:pointer}
+.pv-mod:hover{outline:2px dashed #bbb;outline-offset:-2px}
+.pv-mod.sel{outline:2px solid var(--ink);outline-offset:-2px}
+.pv-mod .lbl{position:absolute;top:8px;right:8px;background:var(--ink);color:#fff;font-size:11px;padding:2px 8px;border-radius:999px;display:none}
+.pv-mod.sel .lbl{display:block}
+.pv-hero{background:linear-gradient(135deg,#111,#444);color:#fff;padding:44px 20px}
+.pv-hero h2{font-size:26px;margin:6px 0}.pv-hero p{opacity:.8;font-size:13px}
+.pv-hero .cta{display:inline-block;background:#fff;color:#111;font-weight:700;padding:9px 18px;border-radius:var(--r);margin-top:14px}
+.pv-chips{display:flex;gap:8px;overflow:hidden}
+.pv-chips span{border:1px solid var(--line);border-radius:999px;padding:7px 14px;white-space:nowrap;font-size:13px}
+.pv-trust{display:grid;grid-template-columns:repeat(4,1fr);text-align:center;font-size:12px;gap:6px}
+.pv-prods{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.phone.desktop .pv-prods{grid-template-columns:repeat(4,1fr)}
+.pv-prod{border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.pv-prod .img{height:86px;background:linear-gradient(135deg,#eee,#ddd)}
+.pv-prod .pi{padding:8px;font-size:12px}.pv-prod b{white-space:nowrap}
+.pv-dual{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pv-dual>div{border:1px solid var(--line);border-radius:var(--r);padding:16px;min-height:96px}
+.pv-dual .agent-card{border-color:var(--gold);background:#fbf6ea}
+.pv-foot{background:var(--ink);color:#fff;font-size:12px;padding:18px 16px;line-height:1.9}
+.pv-hidden-note{color:var(--mut);font-size:12px;text-align:center;padding:12px;border:1px dashed var(--line);border-radius:var(--r);margin:10px 16px}
+.field{margin-bottom:13px}.field label{display:block;font-size:12px;color:var(--mut);margin-bottom:5px;font-weight:700}
+.field input,.field textarea,.field select{width:100%;border:1px solid var(--line);border-radius:var(--r);padding:11px 12px;font:inherit;min-height:44px;background:#fff}
+.field .hint{font-size:12px;color:var(--mut);margin-top:4px}
+.hist{display:flex;flex-direction:column;gap:8px}
+.hist .h{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;background:#fff}
+.hist .h .hd{color:var(--mut);font-size:12px}
+/* generic list cards */
+.rows{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.row{display:flex;gap:12px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:16px;padding:13px 14px;flex-wrap:wrap}
+.row .thumb{width:52px;height:52px;border-radius:var(--r);background:linear-gradient(135deg,#eee,#ddd);flex:none}
+.row .rt{font-weight:700}.row .rd{color:var(--mut);font-size:12px}
+.row .end{margin-left:auto;text-align:right}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.filters button{background:#fff;border:1px solid var(--line);padding:9px 16px;min-height:44px}
+.filters button.on{background:var(--ink);color:#fff;border-color:var(--ink);font-weight:700}
+/* mobile chrome */
+.m-top{display:none}.m-bottom{display:none}.eight{display:none}
+.drawer{display:none}
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%) translateY(20px);background:var(--ink);color:#fff;padding:12px 20px;border-radius:var(--r);opacity:0;pointer-events:none;transition:.25s;z-index:90;max-width:92vw;text-align:center}
+.toast.show{opacity:1;transform:translateX(-50%)}
+.modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:80;place-items:center;padding:18px}
+.modal.show{display:grid}
+.modal .box{background:#fff;border-radius:16px;padding:22px;max-width:420px;width:100%}
+.modal h3{font-size:17px;margin-bottom:8px}.modal p{color:var(--mut);line-height:1.6}
+.modal .acts{display:flex;gap:10px;margin-top:18px}.modal .acts button{flex:1}
+@media(max-width:1100px){.deco{grid-template-columns:300px 1fr}.editor{grid-column:1/-1}}
+@media(max-width:860px){
+ .side{display:none}.main{padding:14px 16px 110px}
+ .search{display:none}.cards{grid-template-columns:1fr 1fr}.grid2{grid-template-columns:1fr}
+ .quick{display:none}.eight{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+ .eight button{background:#fff;border:1px solid var(--line);padding:14px 2px;min-height:76px;display:flex;flex-direction:column;align-items:center;gap:7px;font-weight:700;font-size:13px}
+ .deco{grid-template-columns:1fr}
+ .m-top{display:flex;align-items:center;gap:10px;padding:6px 0 12px}
+ .m-top .logo{padding:0;font-size:15px}.m-top .sp{flex:1}
+ .m-bottom{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);z-index:60;padding-bottom:env(safe-area-inset-bottom)}
+ .m-bottom button{background:none;border:0;min-height:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;color:var(--mut);border-radius:0;position:relative}
+ .m-bottom button.on{color:var(--ink);font-weight:900}
+ .m-bottom .bdg{position:absolute;top:6px;right:calc(50% - 22px);background:var(--bad);color:#fff;font-size:10px;border-radius:999px;padding:0 6px}
+ .drawer{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:70}
+ .drawer.show{display:block}
+ .drawer .sheet{position:absolute;left:0;top:0;bottom:0;width:82vw;max-width:320px;background:#fff;padding:18px 14px;overflow:auto}
+ .top h1{font-size:20px}
+}
+</style>
+</head>
+<body>
+<div class="demo-bar"><b>B 阶段视觉原型</b> <span>· 独立静态示意，全部为示意数据，不连接真实后台 · 黑白 / 12px 圆角 / 香槟金仅代理标识</span></div>
+<div class="shell">
+  <!-- 桌面左侧菜单：十大中心 -->
+  <aside class="side">
+    <div class="logo">PEIRUMAN<small>商家后台 · 示意账号</small></div>
+    <nav class="nav" id="sideNav"></nav>
+  </aside>
+
+  <main class="main">
+    <div class="m-top"><span class="logo">PEIRUMAN</span><span class="sp"></span>
+      <button class="icon-btn" onclick="toast('通知中心（示意）：3 条待办')" aria-label="通知"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8M10 21a2 2 0 0 0 4 0"/></svg></button>
+      <button class="icon-btn" onclick="toast('账号菜单（示意）')" aria-label="账号"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></button>
+    </div>
+
+    <!-- 1 经营工作台 -->
+    <section class="view on" id="v-work">
+      <div class="top"><h1>经营工作台</h1><span class="sp"></span>
+        <input class="search" placeholder="搜索商品 / 订单 / 代理 / 客户">
+        <button class="btn ghost" onclick="toast('已切换为葡语（示意）')">中文 / PT</button>
+        <p class="sub">今天卖了多少、什么事等我处理，一眼看清。以下数字均为示意数据。</p></div>
+      <div class="cards">
+        <div class="card"><div class="k">今日销售额（示意）</div><div class="v">R$ 3.248,90</div><div class="d">较昨日 +12%（示意）</div></div>
+        <div class="card"><div class="k">今日有效订单（示意）</div><div class="v">47 单</div><div class="d">客单价 R$ 69,12（示意）</div></div>
+        <div class="card"><div class="k">本月销售额（示意）</div><div class="v">R$ 58.410,00</div><div class="d">代理渠道占 38%（示意）</div></div>
+        <div class="card"><div class="k">本月利润</div><div class="v" style="font-size:19px;padding-top:5px">待完善成本</div><div class="d">成本覆盖率 72%（示意），补齐成本后显示利润，不按 0 成本计算</div></div>
+      </div>
+      <div class="grid2">
+        <div class="card"><div class="sec-t">待办事项</div><div class="sec-s">点任意一项直达处理页（示意数量）</div>
+          <button class="todo" onclick="go('orders')"><span class="num">12</span><span><span class="tt">待发货订单</span><br><span class="td">含 3 单超过 24 小时</span></span><span class="tag warn">优先</span><span class="go">›</span></button>
+          <button class="todo" onclick="go('agent')"><span class="num">5</span><span><span class="tt">代理 / 实名待审核</span><br><span class="td">人工审核，活体服务商未接入</span></span><span class="go">›</span></button>
+          <button class="todo" onclick="go('orders')"><span class="num">2</span><span><span class="tt">退款 / 退货待处理</span><br><span class="td">退款须原路返回并核对到账</span></span><span class="go">›</span></button>
+          <button class="todo" onclick="go('finance')"><span class="num">3</span><span><span class="tt">提现待审核</span><br><span class="td">合计 R$ 860,00（示意）</span></span><span class="go">›</span></button>
+          <button class="todo" onclick="go('stock')"><span class="num">8</span><span><span class="tt">低库存 SKU</span><br><span class="td">2 个已缺货</span></span><span class="tag bad">缺货</span><span class="go">›</span></button>
+        </div>
+        <div>
+          <div class="card"><div class="sec-t">快捷入口</div><div class="sec-s">常用操作一步直达</div>
+            <div class="quick" id="quickDesk"></div>
+            <div class="eight" id="eightGrid"></div>
+          </div>
+          <div class="card" style="margin-top:14px"><div class="sec-t">待配置清单</div><div class="sec-s">未配置不假装可用，配好一项少一项</div>
+            <p style="line-height:2"><span class="tag warn">未配置</span> WhatsApp 号码注册待重试<br>
+            <span class="tag warn">未配置</span> Instagram / TikTok 授权<br>
+            <span class="tag">未测试</span> 信用卡分期 / boleto 真实收款<br>
+            <span class="tag">未测试</span> NF-e 真实开票（自动开票保持关闭）</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2 商城装修 / 首页装修中心 -->
+    <section class="view" id="v-deco">
+      <div class="top"><h1>首页装修中心</h1><span class="sp"></span>
+        <p class="sub">点模块就编辑哪个模块；先存草稿、预览确认、再正式发布，发布错了可恢复历史版本。示意数据。</p></div>
+      <div class="deco-bar">
+        <span class="st" id="draftState">当前线上版本 <b>v12</b> · 草稿：<b>无未保存修改</b></span>
+        <span style="flex:1"></span>
+        <span class="seg" role="group" aria-label="预览设备">
+          <button id="pvPhone" class="on" onclick="setPreview('phone')">手机预览</button>
+          <button id="pvDesk" onclick="setPreview('desktop')">电脑预览</button></span>
+        <button class="btn soft" onclick="saveDraft()">保存草稿</button>
+        <button class="btn ghost" onclick="toast('预览草稿（示意）：前台真实渲染，客户还看不到')">预览</button>
+        <button class="btn" onclick="askPublish()">正式发布</button>
+      </div>
+      <div class="deco">
+        <div class="card"><div class="sec-t">首页模块</div>
+          <div class="sec-s">拖拽排序（也可上下移）· 眼睛显隐 · 点编辑改内容</div>
+          <div class="mod-list" id="modList"></div>
+          <button class="btn soft" style="width:100%;margin-top:10px" onclick="toast('从模板新建草稿（示意）：不直接改线上')">从模板新建草稿</button>
+          <div class="sec-t" style="margin-top:20px">历史版本</div>
+          <div class="sec-s">恢复 = 生成新草稿，确认后再发布</div>
+          <div class="hist" id="histList"></div>
+        </div>
+        <div class="preview-wrap"><div class="phone" id="phoneFrame"></div></div>
+        <div class="card editor" id="editor"></div>
+      </div>
+    </section>
+
+    <!-- 3 商品 / 4 交易(订单) / 6 财务 等列表示意 -->
+    <section class="view" id="v-generic">
+      <div class="top"><h1 id="gTitle">商品中心</h1><span class="sp"></span>
+        <button class="btn" id="gAction" onclick="toast('新建（示意）')">新建</button>
+        <p class="sub" id="gSub"></p></div>
+      <div class="filters" id="gFilters"></div>
+      <div class="rows" id="gRows"></div>
+      <p style="color:var(--mut);font-size:12px;margin-top:14px">卡片化列表示意（示意数据）：手机端不用横向滚动；批量操作勾选后才出现；批量改价先预览前后价。</p>
+    </section>
+  </main>
+</div>
+
+<!-- 手机抽屉：更多 = 十大中心 -->
+<div class="drawer" id="drawer" onclick="if(event.target===this)closeDrawer()">
+  <div class="sheet"><div class="logo">PEIRUMAN<small>全部中心</small></div>
+    <nav class="nav" id="drawerNav"></nav></div>
+</div>
+<!-- 手机底栏：工作台 商品 订单 财务 更多 -->
+<nav class="m-bottom" id="mBottom"></nav>
+
+<div class="modal" id="modal"><div class="box">
+  <h3 id="mTitle"></h3><p id="mBody"></p>
+  <div class="acts"><button class="btn ghost" onclick="closeModal()">取消</button>
+  <button class="btn" id="mOk">确认</button></div></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const I={
+ work:'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
+ deco:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/>',
+ goods:'<path d="M6 7h15l-1.5 9h-12zM6 7L5 3H2M9 20a1 1 0 1 0 0 .01M18 20a1 1 0 1 0 0 .01"/>',
+ orders:'<path d="M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8"/>',
+ agent:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5S15.5 16.5 15.5 20M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.7c2 .7 3.5 2.4 3.5 5.3"/>',
+ finance:'<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 12h.01M18 12h.01"/>',
+ stock:'<path d="M3 21V8l9-5 9 5v13M3 21h18M9 21v-6h6v6"/>',
+ marketing:'<path d="M3 11l14-6v14L3 13zM7 13v6a2 2 0 0 0 4 0v-4.5"/>',
+ customer:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
+ system:'<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/>',
+ more:'<path d="M4 6h16M4 12h16M4 18h16"/>'};
+const icon=k=>`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${I[k]}</svg>`;
+const CENTERS=[
+ ['work','经营工作台','3'],['deco','商城装修',''],['goods','商品中心',''],['orders','交易中心','12'],
+ ['agent','代理中心','5'],['finance','财务中心','3'],['stock','仓储中心','8'],['marketing','营销中心',''],
+ ['customer','客户中心',''],['system','系统中心','']];
+let cur='work';
+function navHTML(){return CENTERS.map(([k,n,b])=>`<button class="${cur===k?'on':''}" onclick="go('${k}')">${icon(k)}${n}${b?`<span class="n">${b}</span>`:''}</button>`).join('')}
+function renderNav(){sideNav.innerHTML=navHTML();drawerNav.innerHTML=navHTML();
+ mBottom.innerHTML=[['work','工作台',''],['goods','商品',''],['orders','订单','12'],['finance','财务','3'],['more','更多','']]
+ .map(([k,n,b])=>`<button class="${cur===k?'on':''}" onclick="${k==='more'?'openDrawer()':`go('${k}')`}">${icon(k)}${n}${b?`<span class="bdg">${b}</span>`:''}</button>`).join('');}
+const GENERIC={
+ goods:{t:'商品中心',s:'卖什么、多少钱、归哪类。示意数据。',a:'新建商品',f:['全部','在售','已下架','低库存'],
+  rows:[['女士中筒棉袜 · 5 色（示意）','SKU MEIA-001 · 库存 320 · 成本覆盖完整','R$ 29,90','ok','在售'],
+        ['男士基础袜 · 3 色（示意）','SKU MEIA-002 · 库存 18 · 成本未填','R$ 24,90','warn','低库存'],
+        ['户外速干上衣（示意）','SKU OUT-010 · 库存 0','R$ 89,90','bad','缺货']]},
+ orders:{t:'交易中心 · 订单',s:'订单从付款到签收、退换全程。示意数据。',a:'导出订单',f:['全部','待付款','待发货','已发货','退货售后'],
+  rows:[['订单 #20261223001（示意）','Pix 已付款 · 自营 · 今天 09:12','R$ 59,80','warn','待发货'],
+        ['订单 #20261223002（示意）','信用卡 · 代理店铺来源（示意）','R$ 119,70','ok','已发货'],
+        ['订单 #20261222018（示意）','退货申请 · 7 天内','R$ 29,90','warn','售后中']]},
+ agent:{t:'代理中心',s:'谁在帮我卖、卖得怎样、给多少佣金。香槟金仅作代理等级标识。示意数据。',a:'手动创建代理',f:['全部','待审核','正式代理','已冻结'],
+  rows:[['代理 A（示意）','本月销售额 R$ 4.120 · 佣金 12%','金牌','gold','正式代理'],
+        ['代理 B（示意）','实名资料已提交 · 人工审核中','—','warn','待审核'],
+        ['代理 C（示意）','自有域名审核中','银牌','gold','正式代理']]},
+ finance:{t:'财务中心',s:'钱进来、钱出去、对不对得上。真实资金操作须事先确认。示意数据。',a:'导出报表',f:['佣金与提现','支付与收款','对账','税务 / NF-e'],
+  rows:[['提现申请（示意）','代理 A · Pix · 今天提交','R$ 420,00','warn','待审核'],
+        ['佣金待结算（示意）','签收满 7 天后可提现','R$ 1.036,50','ok','结算中'],
+        ['Mercado Pago 对账（示意）','昨日 46 笔 · 差异 0 笔','R$ 3.102,40','ok','已对平']]},
+ stock:{t:'仓储中心',s:'货有多少、在哪、够不够卖。示意数据。',a:'入库',f:['全部 SKU','低库存','缺货','库存流水'],
+  rows:[['MEIA-001 黑色（示意）','可用 320 · 锁定 6（待付款预留）','320','ok','充足'],
+        ['MEIA-002 白色（示意）','可用 18 · 预警线 30','18','warn','低库存'],
+        ['OUT-010 M 码（示意）','可用 0','0','bad','缺货']]},
+ marketing:{t:'营销中心',s:'怎么让人来买、买更多。示意数据。',a:'新建优惠券',f:['优惠券','活动总控','推广链接','渠道与数据'],
+  rows:[['新人券（示意）','满 R$ 99 减 R$ 10 · 已用 128 次','进行中','ok','启用'],
+        ['本周特惠活动（示意）','与装修中心活动专区同源','至周日','ok','启用'],
+        ['推广链接（示意）','近 30 天点击 1.240 · 转化 3.1%','38 单','ok','统计中']]},
+ customer:{t:'客户中心',s:'谁买过、怎么留住、评价如何。示意数据。',a:'导出客户',f:['全部客户','复购客户','评价管理','通知中心'],
+  rows:[['客户（示意）','累计 4 单 · 最近下单昨天','R$ 286,40','ok','复购'],
+        ['新评价（示意）','5 星 · 待审核展示','★★★★★','warn','待审核'],
+        ['弃购待挽回（示意）','加购未付款超过 24 小时','17 人','warn','待跟进']]},
+ system:{t:'系统中心',s:'谁能进后台、站点级开关、安全与日志。示意数据。',a:'新增员工',f:['员工与权限','运营开关','操作日志','账号安全'],
+  rows:[['员工子账号（示意）','仅订单+客服权限 · 激活链接待使用','support','warn','待激活'],
+        ['维护模式','关闭中 · 开启需二次确认','关','ok','正常'],
+        ['操作日志（示意）','今天 23 条 · 含价格/退款审计','23 条','ok','可查']]}};
+function go(k){cur=k;closeDrawer();renderNav();
+ document.querySelectorAll('.view').forEach(v=>v.classList.remove('on'));
+ if(k==='work')vWork();else if(k==='deco')document.getElementById('v-deco').classList.add('on');
+ else{const g=GENERIC[k];gTitle.textContent=g.t;gSub.textContent=g.s;gAction.textContent=g.a;
+  gFilters.innerHTML=g.f.map((x,i)=>`<button class="${i===0?'on':''}" onclick="pickFilter(this)">${x}</button>`).join('');
+  gRows.innerHTML=g.rows.map(r=>`<div class="row"><div class="thumb"></div><div><div class="rt">${r[0]}</div><div class="rd">${r[1]}</div></div><div class="end"><b>${r[2]}</b><br><span class="tag ${r[3]}">${r[4]}</span></div></div>`).join('');
+  document.getElementById('v-generic').classList.add('on');}
+ window.scrollTo({top:0});}
+function vWork(){document.getElementById('v-work').classList.add('on')}
+function pickFilter(el){el.parentElement.querySelectorAll('button').forEach(b=>b.classList.remove('on'));el.classList.add('on');toast('筛选（示意）：'+el.textContent)}
+function openDrawer(){drawer.classList.add('show')}function closeDrawer(){drawer.classList.remove('show')}
+/* 快捷入口（桌面）+ 常用八宫格（手机） */
+const QUICK=[['deco','装修首页'],['goods','新建商品'],['orders','处理发货'],['agent','审核代理'],
+ ['finance','提现审核'],['marketing','发优惠券'],['stock','库存盘点'],['customer','客户评价']];
+quickDesk.innerHTML=QUICK.map(([k,n])=>`<button onclick="go('${k}')">${icon(k)}${n}</button>`).join('');
+eightGrid.innerHTML=QUICK.map(([k,n])=>`<button onclick="go('${k}')">${icon(k)}${n}</button>`).join('');
+/* ===== 装修中心 ===== */
+let modules=[
+ {id:'ann',name:'公告条',desc:'顶部黑条文案',vis:true,title:'Pix 付款立减 2% · 满 R$ 99 免邮（示意）',sub:'',btn:'',link:'/produtos'},
+ {id:'hero',name:'主海报 Hero',desc:'首页顶部大图',vis:true,title:'让每一天，都过得更好。',sub:'家居、科技与配饰，陪伴你的每一种节奏。（示意）',btn:'探索系列',link:'/produtos'},
+ {id:'cats',name:'品类入口',desc:'按品类逛',vis:true,title:'按品类逛',sub:'类目数据来自商品中心',btn:'',link:'/produtos'},
+ {id:'trust',name:'购物保障',desc:'信任条四项',vis:true,title:'7 天退换 · 安全支付 · 巴西发货 · Pix 立减',sub:'Pix% 与免邮门槛读交易设置',btn:'',link:''},
+ {id:'tabs',name:'商品选项卡',desc:'新品 / 热卖 / 内裤 / 袜子',vis:true,title:'新品上市',sub:'每区 12 件，手机 2 列 / 桌面 4 列',btn:'查看全部',link:'/produtos'},
+ {id:'deal',name:'本周特惠',desc:'活动海报 + 推荐商品',vis:true,title:'本周特惠。',sub:'到期自动隐藏并恢复原价',btn:'看特惠',link:'/produtos?oferta=1'},
+ {id:'dual',name:'品牌卡 + 代理卡',desc:'并排双卡',vis:true,title:'巴西本地发货 / 你来卖，我们发货。',sub:'代理卡香槟金仅作身份标识',btn:'Seja um parceiro',link:'/parceiros'},
+ {id:'video',name:'视频种草',desc:'刷视频逛好物',vis:false,title:'刷视频逛好物',sub:'无视频时自动隐藏',btn:'',link:''},
+ {id:'real',name:'真人实拍',desc:'实拍墙（审核后展示）',vis:true,title:'真人实拍',sub:'审核入口在客户中心',btn:'',link:''},
+ {id:'foot',name:'页脚',desc:'公司信息与链接',vis:true,title:'PEIRUMAN · peiruman.com.br',sub:'政策链接锁定不可删',btn:'',link:''}];
+let sel='hero',dirty=false,version=12;
+let history=[{v:12,when:'今天 09:30',who:'管理员（示意）',note:'更新主海报文案'},
+ {v:11,when:'昨天 21:04',who:'管理员（示意）',note:'本周特惠选品'},
+ {v:10,when:'12-21 18:22',who:'管理员（示意）',note:'首页模块顺序调整'}];
+const eye=v=>`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="3"/>${v?'':'<path d="M4 4l16 16"/>'}</svg>`;
+function markDirty(){dirty=true;draftState.innerHTML=`当前线上版本 <b>v${version}</b> · 草稿：<b>有未保存修改</b>`}
+function renderMods(){
+ modList.innerHTML=modules.map((m,i)=>`<div class="mod ${sel===m.id?'sel':''} ${m.vis?'':'hidden-mod'}" draggable="true" data-id="${m.id}"
+   ondragstart="dragStart(event,'${m.id}')" ondragover="event.preventDefault()" ondrop="dropOn(event,'${m.id}')" ondragend="renderMods()">
+  <span class="grip" title="拖拽排序">⠿</span>
+  <div><div class="mt">${m.name}</div><div class="md">${m.desc}${m.vis?'':' · 已隐藏'}</div></div>
+  <div class="ops">
+   <button class="icon-btn" aria-label="上移" onclick="moveMod('${m.id}',-1)">↑</button>
+   <button class="icon-btn" aria-label="下移" onclick="moveMod('${m.id}',1)">↓</button>
+   <button class="icon-btn" aria-label="显隐" onclick="toggleVis('${m.id}')">${eye(m.vis)}</button>
+   <button class="btn soft" style="min-height:44px;padding:8px 14px" onclick="selectMod('${m.id}')">编辑</button>
+  </div></div>`).join('');
+ renderPreview();renderEditor();renderHist();}
+let dragId=null;
+function dragStart(e,id){dragId=id;e.currentTarget.classList.add('dragging')}
+function dropOn(e,id){e.preventDefault();if(!dragId||dragId===id)return;
+ const from=modules.findIndex(m=>m.id===dragId),to=modules.findIndex(m=>m.id===id);
+ modules.splice(to,0,modules.splice(from,1)[0]);dragId=null;markDirty();renderMods();toast('顺序已调整（草稿，未发布）')}
+function moveMod(id,d){const i=modules.findIndex(m=>m.id===id),j=i+d;if(j<0||j>=modules.length)return;
+ [modules[i],modules[j]]=[modules[j],modules[i]];markDirty();renderMods()}
+function toggleVis(id){const m=modules.find(m=>m.id===id);m.vis=!m.vis;markDirty();renderMods();
+ toast(m.vis?`「${m.name}」已显示（草稿）`:`「${m.name}」已隐藏（草稿，发布后前台消失）`)}
+function selectMod(id){sel=id;renderMods();
+ if(innerWidth<=860)editor.scrollIntoView({behavior:'smooth'})}
+function pvHTML(m){
+ if(!m.vis)return `<div class="pv-hidden-note">「${m.name}」已隐藏，发布后前台不显示</div>`;
+ const L=`<span class="lbl">正在编辑</span>`;
+ switch(m.id){
+  case 'ann':return `<div class="pv-ann pv-mod ${sel===m.id?'sel':''}" onclick="selectMod('ann')">${L}${esc(m.title)}</div>`;
+  case 'hero':return `<div class="pv-hero pv-mod ${sel===m.id?'sel':''}" onclick="selectMod('hero')">${L}<small>LOJA OFICIAL / BRASIL</small><h2>${esc(m.title)}</h2><p>${esc(m.sub)}</p><span class="cta">${esc(m.btn||'探索系列')}</span></div>`;
+  case 'cats':return `<div class="pv-mod ${sel===m.id?'sel':''}" onclick="selectMod('cats')">${L}<b>${esc(m.title)}</b><div class="pv-chips" style="margin-top:10px"><span>袜子</span><span>内裤</span><span>服饰</span><span>户外</span><span>家居</span></div></div>`;
+  case 'trust':return `<div class="pv-mod ${sel===m.id?'sel':''}" onclick="selectMod('trust')">${L}<div class="pv-trust"><span>7 天退换</span><span>安全支付</span><span>巴西发货</span><span>Pix 立减 2%</span></div></div>`;
+  case 'tabs':case 'deal':return `<div class="pv-mod ${sel===m.id?'sel':''}" onclick="selectMod('${m.id}')">${L}<b>${esc(m.title)}</b> <span style="color:var(--mut);font-size:12px">${esc(m.sub)}</span>
+    <div class="pv-prods" style="margin-top:10px">${[1,2,3,4].map(n=>`<div class="pv-prod"><div class="img"></div><div class="pi">商品示意 ${n}<br><b>R$ 29,90</b></div></div>`).join('')}</div></div>`;
+  case 'dual':return `<div class="pv-mod ${sel===m.id?'sel':''}" onclick="selectMod('dual')">${L}<div class="pv-dual">
+    <div><b>品牌故事</b><p style="color:var(--mut);font-size:12px;margin-top:5px">巴西本地发货</p></div>
+    <div class="agent-card"><span class="tag gold">代理合作</span><p style="margin-top:7px"><b>你来卖，我们发货。</b></p><p style="color:var(--mut);font-size:12px">Seja um parceiro</p></div></div></div>`;
+  case 'video':return `<div class="pv-mod ${sel===m.id?'sel':''}" onclick="selectMod('video')">${L}<b>${esc(m.title)}</b><div class="pv-prods" style="margin-top:10px"><div class="pv-prod"><div class="img" style="display:grid;place-items:center">▶</div><div class="pi">视频示意</div></div><div class="pv-prod"><div class="img" style="display:grid;place-items:center">▶</div><div class="pi">视频示意</div></div></div></div>`;
+  case 'real':return `<div class="pv-mod ${sel===m.id?'sel':''}" onclick="selectMod('real')">${L}<b>${esc(m.title)}</b><div class="pv-chips" style="margin-top:10px"><span>实拍示意</span><span>实拍示意</span><span>实拍示意</span></div></div>`;
+  case 'foot':return `<div class="pv-foot pv-mod ${sel===m.id?'sel':''}" onclick="selectMod('foot')">${L}${esc(m.title)}<br>全部产品 · 订单查询 · 成为代理 · 7天退换 · 隐私 LGPD<br>Pix 立减 2% · 信用卡至 12 期 · Boleto · Mercado Pago</div>`;
+  default:return ''}}
+function esc(s){return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function renderPreview(){
+ phoneFrame.innerHTML=`<div class="pv-head"><span>PEIRUMAN</span><span style="font-size:12px;color:var(--mut);letter-spacing:0">搜索 · 购物车</span></div>`
+  +modules.map(pvHTML).join('');}
+function setPreview(mode){phoneFrame.classList.toggle('desktop',mode==='desktop');
+ pvPhone.classList.toggle('on',mode==='phone');pvDesk.classList.toggle('on',mode==='desktop')}
+function renderEditor(){const m=modules.find(x=>x.id===sel);if(!m)return;
+ editor.innerHTML=`<div class="sec-t">编辑：${m.name}</div><div class="sec-s">${m.desc} · 中葡双语字段（示意只列中文）</div>
+  <div class="field"><label>标题（中文）</label><input value="${esc(m.title)}" oninput="editField('title',this.value)"></div>
+  <div class="field"><label>副标题 / 说明</label><textarea rows="2" oninput="editField('sub',this.value)">${esc(m.sub)}</textarea></div>
+  <div class="field"><label>按钮文案</label><input value="${esc(m.btn)}" oninput="editField('btn',this.value)"></div>
+  <div class="field"><label>跳转链接</label><input value="${esc(m.link)}" oninput="editField('link',this.value)"><div class="hint">站内链接如 /produtos；外链须 https</div></div>
+  <div class="field"><label>图片（示意）</label><button class="btn soft" style="width:100%" onclick="toast('素材库选图 / 上传（示意）：推荐 1920×1080，自动转 WebP')">从素材库选图 / 上传</button></div>
+  <label style="display:flex;gap:9px;align-items:center;min-height:44px"><input type="checkbox" ${m.vis?'checked':''} onchange="toggleVis('${m.id}')" style="width:20px;height:20px">在前台显示此模块</label>
+  <button class="btn" style="width:100%;margin-top:8px" onclick="saveDraft()">保存草稿</button>
+  <p style="color:var(--mut);font-size:12px;margin-top:9px">保存草稿不会影响线上；点「正式发布」客户才看得到。</p>`}
+function editField(k,v){modules.find(m=>m.id===sel)[k]=v;markDirty();renderPreview()}
+function saveDraft(){dirty=false;const t=new Date().toTimeString().slice(0,5);
+ draftState.innerHTML=`当前线上版本 <b>v${version}</b> · 草稿：<b>已保存 ${t}</b>（未发布）`;
+ toast('草稿已保存（示意），线上前台未变化')}
+function askPublish(){showModal('正式发布到线上？',
+ `将把当前草稿发布为 v${version+1}，客户立即看到新首页。当前 v${version} 会进入历史版本，可随时恢复。（示意，不会真的发布）`,
+ '确认发布',()=>{version++;history.unshift({v:version,when:'刚刚',who:'管理员（示意）',note:'草稿发布'});
+  dirty=false;draftState.innerHTML=`当前线上版本 <b>v${version}</b> · 草稿：<b>无未保存修改</b>`;
+  renderHist();toast(`已发布 v${version}（示意）`)})}
+function renderHist(){histList.innerHTML=history.map(h=>`<div class="h"><div><b>v${h.v}</b> ${h.v===version?'<span class="tag ok">线上</span>':''}
+ <div class="hd">${h.when} · ${h.who} · ${h.note}</div></div>
+ ${h.v===version?'':`<button class="btn soft" style="margin-left:auto" onclick="restoreVer(${h.v})">恢复</button>`}</div>`).join('')}
+function restoreVer(v){showModal(`恢复到 v${v}？`,'恢复会生成一份新草稿，不直接改线上；确认无误后再正式发布。（示意）','生成恢复草稿',
+ ()=>{markDirty();toast(`已按 v${v} 生成草稿（示意），预览确认后发布`)})}
+/* toast / modal */
+let toastTimer;function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');
+ clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2600)}
+let modalCb=null;
+function showModal(title,body,ok,cb){mTitle.textContent=title;mBody.textContent=body;mOk.textContent=ok;modalCb=cb;modal.classList.add('show')}
+function closeModal(){modal.classList.remove('show')}
+mOk.onclick=()=>{closeModal();if(modalCb)modalCb()};
+addEventListener('beforeunload',e=>{if(dirty){e.preventDefault()}});
+renderNav();renderMods();
+</script>
+</body>
+</html>

@@ -30,6 +30,8 @@ import { parseHomeSectionOrder, parseHomePosterOrder, parseHomePosterHidden, par
 import { parseParceirosConfig } from "@/lib/parceiros";
 import { parseActivityConfig } from "@/lib/activity";
 import { validatePromotion } from "@/lib/promotionValidate";
+import { round2, subMoney, sumMoney, mulRate } from "@/lib/money";
+import { sensitivePair, sensitiveWhere, plainSensitive, SENSITIVE_CONTEXTS } from "@/lib/fieldCrypto";
 
 // 发货流水线：是否跳过开票（订单页开关 settings.shipSkipInvoice=1）
 async function shipSkipInvoice() { const s = await getSettings().catch(() => ({} as Record<string, string>)); return s.shipSkipInvoice === "1"; }
@@ -48,20 +50,21 @@ async function reviewAgentWithdrawal(user: any, id: string, status: string) {
     const claimed = await tx.withdrawal.updateMany({ where: { id, status: cur.status }, data: { status } });
     if (!claimed.count) return null;
     if (status === "paid") {
-      let remaining = Math.round(cur.amount * 100) / 100;
+      let remaining = round2(cur.amount);
       const comms = await tx.commission.findMany({ where: { agentId: cur.agentId, status: "available", amount: { gt: 0 } }, orderBy: { createdAt: "asc" } }); // 负余额追偿行不核销
       for (const c of comms) {
         if (remaining <= 0) break;
         if (c.amount <= remaining + 0.001) {
           const r = await tx.commission.updateMany({ where: { id: c.id, status: "available" }, data: { status: "withdrawn" } });
-          if (r.count) remaining = Math.round((remaining - c.amount) * 100) / 100;
+          if (r.count) remaining = subMoney(remaining, c.amount);
         } else {
           // 部分核销：原佣金保留剩余 available，拆出已提现部分（不整笔吞掉差额）
           const r = await tx.commission.updateMany({ where: { id: c.id, status: "available", amount: c.amount },
-            data: { amount: Math.round((c.amount - remaining) * 100) / 100 } });
+            data: { amount: subMoney(c.amount, remaining) } });
           if (r.count) {
             await tx.commission.create({ data: { agentId: c.agentId, orderId: c.orderId, amount: remaining,
-              type: c.type, status: "withdrawn", note: `提现核销拆分 ${cur.id}` } });
+              type: c.type, status: "withdrawn", idempotencyKey: `withdrawal_split:${cur.id}:${c.id}`,
+              note: `提现核销拆分 ${cur.id}` } });
             remaining = 0;
           }
         }
@@ -96,7 +99,8 @@ async function reviewCustomerWithdrawal(user: any, id: string, status: string, r
     changed = r.count;
     // 驳回退回冻结余额；批准/已打款不重复扣（申请时已冻结扣减）
     if (r.count && status === "rejected")
-      await tx.walletTransaction.create({ data: { email: cur.email, amount: cur.amount, type: "withdrawal_refund", ref: cur.id } });
+      await tx.walletTransaction.create({ data: { email: cur.email, amount: round2(cur.amount), type: "withdrawal_refund", ref: cur.id,
+        idempotencyKey: `withdrawal_refund:${cur.id}` } });
   });
   if (!changed) return { ok: false, error: "Status já alterado / 状态已被更改，请刷新" };
   await logOp(user, "admin.customerWithdrawal.review", `${cur.id} ${cur.status}->${status} R$${cur.amount} ${cur.email}`);
@@ -486,7 +490,7 @@ export async function POST(req: Request) {
         }
         if (await db.user.findUnique({ where: { email } }))
           return NextResponse.json({ error: "E-mail já cadastrado / 该邮箱已注册，请换一个或让代理直接登录" }, { status: 400 });
-        if (await db.user.findFirst({ where: { document: doc.digits } }) || await db.agentProfile.findFirst({ where: { document: doc.digits } }))
+        if (await db.user.findFirst({ where: sensitiveWhere("document", "documentBlindIndex", doc.digits, SENSITIVE_CONTEXTS.userDocument) }) || await db.agentProfile.findFirst({ where: sensitiveWhere("document", "documentBlindIndex", doc.digits, SENSITIVE_CONTEXTS.agentDocument) }))
           return NextResponse.json({ error: "CPF/CNPJ já cadastrado / 该 CPF/CNPJ 已注册（一证一号）" }, { status: 400 });
         const storeName = String(d.storeName || "").trim() || name;
         const slugify = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30).replace(/-+$/, "");
@@ -498,13 +502,15 @@ export async function POST(req: Request) {
           slug = `${base}-${i}`; subdomain = validSubdomain(slug) ? slug : `${slug}-loja`;
         }
         const created = await db.$transaction(async (tx) => {
+          const userDocPair = sensitivePair(doc.digits, SENSITIVE_CONTEXTS.userDocument);
+          const agentDocPair = sensitivePair(doc.digits, SENSITIVE_CONTEXTS.agentDocument);
           const u = await tx.user.create({ data: { email, name, passwordHash: hashPassword(String(d.password)), role: "agent",
-            phone: phone.digits, document: doc.digits, documentType: doc.type,
+            phone: phone.digits, document: userDocPair.cipher, documentBlindIndex: userDocPair.blindIndex, documentType: doc.type,
             mustChangePassword: true, emailVerifiedAt: new Date() } }); // 商家代开：邮箱视为已验证，首次登录强制改初始密码
           const p = await tx.agentProfile.create({ data: { userId: u.id, slug, subdomain, storeName,
             level, commissionRate, status: "approved", identityStatus: "approved",
             identitySubmittedAt: new Date(), identityReviewedAt: new Date(),
-            document: doc.digits, documentType: doc.type, whatsapp: phone.digits,
+            document: agentDocPair.cipher, documentBlindIndex: agentDocPair.blindIndex, documentType: doc.type, whatsapp: phone.digits,
             inviteCode: `PM-${u.id.slice(-8).toUpperCase()}` } }); // cuid 前缀同毫秒易撞，取尾段
           return { u, p };
         });
@@ -903,14 +909,13 @@ export async function POST(req: Request) {
           : { requested: ["approved", "rejected"], approved: ["returning", "received"], returning: ["received"], received: ["qc_passed", "qc_failed"], qc_passed: ["refunded"], qc_failed: ["refunded", "rejected"] };
         // 退款拆分：退款总额按支付来源比例拆——original 时 MP 只退实付部分、钱包部分回钱包、
         // 礼品卡部分回礼品卡；wallet 时除礼品卡部分外全进钱包。防把钱包/礼品卡钱经 MP 现金退走。
-        const round2 = (n: number) => Math.round(n * 100) / 100;
-        const totalPaid = round2(r.order.total + r.order.walletUsed + r.order.giftCardUsed);
-        const share = (part: number) => totalPaid > 0 ? round2(r.refundAmount * part / totalPaid) : 0;
+        const totalPaid = sumMoney([r.order.total, r.order.walletUsed, r.order.giftCardUsed]);
+        const share = (part: number) => totalPaid > 0 ? mulRate(r.refundAmount, part / totalPaid) : 0;
         let giftAmt = Math.min(r.order.giftCardUsed, share(r.order.giftCardUsed));
-        let walletAmt = r.refundMethod === "wallet" ? round2(r.refundAmount - giftAmt)
+        let walletAmt = r.refundMethod === "wallet" ? subMoney(r.refundAmount, giftAmt)
           : Math.min(r.order.walletUsed, share(r.order.walletUsed));
-        let mpAmt = r.refundMethod === "wallet" ? 0 : round2(r.refundAmount - giftAmt - walletAmt);
-        if (mpAmt < 0) { walletAmt = round2(walletAmt + mpAmt); mpAmt = 0; }
+        let mpAmt = r.refundMethod === "wallet" ? 0 : subMoney(subMoney(r.refundAmount, giftAmt), walletAmt);
+        if (mpAmt < 0) { walletAmt = sumMoney([walletAmt, mpAmt]); mpAmt = 0; }
         const splitInfo = { mpAmount: mpAmt, walletAmount: walletAmt, giftCardAmount: giftAmt };
         // 已标记退款的单再次点确认：只补齐未完成的拆分退款（MP 幂等键+钱包/礼品卡/扣佣按 ref 幂等），不双退
         if (r.status === "refunded" && next === "refunded") {
@@ -1129,9 +1134,9 @@ export async function POST(req: Request) {
         const target = await db.agentProfile.findUnique({ where: { id: b.id } });
         if (!target?.pendingPixKey) return NextResponse.json({ error: "Sem chave Pix pendente / 无待审核 Pix 键" }, { status: 400 });
         if (b.status === "approved")
-          await db.agentProfile.update({ where: { id: b.id }, data: { pixKey: target.pendingPixKey, pendingPixKey: null, pixKeyStatus: "approved", pixKeyRejectReason: null } });
+          await db.agentProfile.update({ where: { id: b.id }, data: { pixKey: target.pendingPixKey, pixKeyBlindIndex: (target as any).pendingPixKeyBlindIndex || null, pendingPixKey: null, pendingPixKeyBlindIndex: null, pixKeyStatus: "approved", pixKeyRejectReason: null } });
         else if (b.status === "rejected")
-          await db.agentProfile.update({ where: { id: b.id }, data: { pendingPixKey: null, pixKeyStatus: "rejected", pixKeyRejectReason: b.reason || "商家驳回" } });
+          await db.agentProfile.update({ where: { id: b.id }, data: { pendingPixKey: null, pendingPixKeyBlindIndex: null, pixKeyStatus: "rejected", pixKeyRejectReason: b.reason || "商家驳回" } });
         else return NextResponse.json({ error: "Status inválido" }, { status: 400 });
         await logOp(user, "admin.agent.pixKey.review", `${target.slug} -> ${b.status}`); break; }
       // ===== 批量操作 =====
@@ -1364,7 +1369,7 @@ export async function POST(req: Request) {
         if (b.issuerType === "agent") {
           const agent = order.agentSlug ? await db.agentProfile.findUnique({ where: { slug: order.agentSlug } }) : null;
           if (!agent || agent.documentType !== "cnpj") return NextResponse.json({ error: "代理非公司（CNPJ）不能以代理主体开票，请总部开票" }, { status: 400 });
-          agentCnpj = agent.document || undefined;
+          agentCnpj = plainSensitive(agent.document, SENSITIVE_CONTEXTS.agentDocument) || undefined;
         }
         const inv = await issueInvoice(b.orderId, { issuerType: b.issuerType, agentCnpj });
         await logOp(user, "admin.invoice.issue", `${order.code} NF-e ${inv.number} demo=${inv.demo}`);
@@ -1393,23 +1398,39 @@ export async function POST(req: Request) {
       case "return.exchange.ship": { // 换货：质检后发新货，生成换货订单（0元）并扣库存
         const r = await db.returnRequest.findUnique({ where: { id: b.id }, include: { order: { include: { items: true } } } });
         if (!r || r.resolution !== "exchange") return NextResponse.json({ error: "Não é troca / 非换货单" }, { status: 400 });
+        if (r.exchangeOrderCode) return NextResponse.json({ ok: true, already: true, exchangeOrderCode: r.exchangeOrderCode }); // 已换货重复点击幂等（状态已转 refunded 也认）
         if (!["qc_passed", "received"].includes(r.status)) return NextResponse.json({ error: "Aguardando QC / 需先收到并质检" }, { status: 400 });
-        if (r.exchangeOrderCode) return NextResponse.json({ ok: true, already: true, exchangeOrderCode: r.exchangeOrderCode });
         const claimedEx = await db.returnRequest.updateMany({ where: { id: r.id, status: r.status, exchangeOrderCode: null },
           data: { exchangeStatus: "reshipped" } });
         if (!claimedEx.count) return NextResponse.json({ error: "Troca já processada / 换货已处理，请刷新" }, { status: 409 });
         const items = JSON.parse(r.itemsJson || "[]");
         const code = "TR" + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2,5).toUpperCase();
-        for (const it of items) { const oi = r.order.items.find((o:any)=>o.id===it.orderItemId);
-          if (oi) await adjStock2({ productId: oi.productId, variantId: oi.variantId, delta: -it.qty, reason: "exchange_ship", ref: code }); }
-        const ex = await db.order.create({ data: { code, userId: r.order.userId, agentSlug: r.order.agentSlug,
+        // 换货失败回滚（A2）：扣库存/建换货单任一步失败，已扣库存回补、抢占状态恢复，
+        // 退货单保持可重试，绝不卡在 reshipped 无换货单的中间态。
+        const deductedEx: any[] = [];
+        let ex: any;
+        try {
+          for (const it of items) { const oi = r.order.items.find((o:any)=>o.id===it.orderItemId);
+            if (oi) { await adjStock2({ productId: oi.productId, variantId: oi.variantId, delta: -it.qty, reason: "exchange_ship", ref: code });
+              deductedEx.push({ oi, qty: it.qty }); } }
+          ex = await db.order.create({ data: { code, userId: r.order.userId, agentSlug: r.order.agentSlug,
           customerName: r.order.customerName, customerEmail: r.order.customerEmail, customerPhone: r.order.customerPhone,
-          document: r.order.document, addressJson: r.order.addressJson, subtotal: 0, freight: 0, discount: 0, total: 0,
+          document: r.order.document, documentBlindIndex: (r.order as any).documentBlindIndex || null, addressJson: r.order.addressJson, subtotal: 0, freight: 0, discount: 0, total: 0,
           paymentMethod: "exchange", paymentStatus: "paid", status: "shipped", shippedAt: new Date(),
           carrier: b.carrier || "correios", trackingCode: b.trackingCode || null,
           items: { create: items.map((it:any)=>{ const oi=r.order.items.find((o:any)=>o.id===it.orderItemId);
             return { productId: oi.productId, name: oi.name, color: oi.color, size: oi.size, variantId: oi.variantId,
               variantName: oi.variantName, skuCode: oi.skuCode, qty: it.qty, unitPrice: 0 }; }) } } });
+        } catch (e: any) {
+          for (const d of deductedEx)
+            await adjStock2({ productId: d.oi.productId, variantId: d.oi.variantId, delta: d.qty, reason: "exchange_rollback", ref: r.code }).catch(() => {});
+          await db.returnRequest.updateMany({ where: { id: r.id, exchangeOrderCode: null },
+            data: { exchangeStatus: r.exchangeStatus || "awaiting_return" } }).catch(() => {});
+          const soldOutEx = /Esgotado|售罄|insuficiente/i.test(e?.message || "");
+          return NextResponse.json({ error: soldOutEx
+            ? "Estoque insuficiente para a troca; devolução mantida para nova tentativa / 换货库存不足，已回滚，退货单保持可重试，请补货后再发"
+            : `Erro na troca (revertido): ${e?.message || e} / 换货失败已回滚，请重试` }, { status: soldOutEx ? 409 : 500 });
+        }
         await db.returnRequest.update({ where: { id: r.id }, data: { exchangeOrderCode: code, exchangeStatus: "reshipped", status: "refunded" } });
         await logOp(user, "admin.return.exchange.ship", `${r.code} -> ${code}`);
         return NextResponse.json({ ok: true, exchangeOrderCode: code }); }

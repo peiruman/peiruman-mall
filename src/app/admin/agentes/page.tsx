@@ -8,10 +8,18 @@ import AdminAgentCreate from "@/components/AdminAgentCreate";
 import AgentAdminTools from "@/components/AgentAdminTools";
 import { mainDomain } from "@/lib/subdomain";
 import { requirePermission } from "@/lib/adminGuard";
+import { plainSensitive, SENSITIVE_CONTEXTS } from "@/lib/fieldCrypto";
 export const dynamic = "force-dynamic";
 export default async function AdminAgents({ searchParams }: { searchParams: any }) {
   await requirePermission("agents"); // 服务端权限守卫：无 agents 权限不查数据、跳回看板
-  const allAgents = await db.agentProfile.findMany({ include: { user: true, listings: true, commissions: true, identityDocument: { select: { id: true, mimeType: true, backMime: true, cartaoCnpjMime: true, contratoSocialMime: true, selfieMime: true } }, channels: true }, orderBy: { createdAt: "desc" } });
+  const allAgentsRaw = await db.agentProfile.findMany({ include: { user: true, listings: true, commissions: true, identityDocument: { select: { id: true, mimeType: true, backMime: true, cartaoCnpjMime: true, contratoSocialMime: true, selfieMime: true } }, channels: true }, orderBy: { createdAt: "desc" } });
+  // 证件/Pix 解密后供有权限管理员查看/搜索，盲索引不下发
+  const allAgents = allAgentsRaw.map(a => ({ ...a,
+    document: plainSensitive(a.document, SENSITIVE_CONTEXTS.agentDocument) || null,
+    pixKey: plainSensitive(a.pixKey, SENSITIVE_CONTEXTS.agentPixKey) || null,
+    pendingPixKey: plainSensitive(a.pendingPixKey, SENSITIVE_CONTEXTS.agentPixKey) || null,
+    documentBlindIndex: undefined, pixKeyBlindIndex: undefined, pendingPixKeyBlindIndex: undefined,
+    user: a.user ? { ...a.user, document: plainSensitive((a.user as any).document, SENSITIVE_CONTEXTS.userDocument) || null, documentBlindIndex: undefined } : a.user }));
   const agents = allAgents.filter(a => (!searchParams.status || a.status === searchParams.status)
     && (!searchParams.identity || a.identityStatus === searchParams.identity)
     && (!searchParams.face || a.faceStatus === searchParams.face)

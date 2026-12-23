@@ -2,6 +2,8 @@
 // 后台系统设置「NF-e 开票」填 Focus NFe Token（生产/测试分开）+ 开票 CNPJ 后走正式接口
 // （A1 证书已上传 Focus NFe 平台，服务器不再需要证书文件）；未填 Token 时演示开票并明确标注，禁止冒充正式发票。
 import { db, getSettings } from "./db";
+import { plainSensitive, SENSITIVE_CONTEXTS } from "./fieldCrypto";
+import { round2 } from "./money";
 export interface NfeConfig {
   cnpj: string; ie: string; certConfigured: boolean; env: "production" | "homologation";
   autoIssue: boolean; configured: boolean; issuerName: string;
@@ -23,7 +25,7 @@ export async function nfeConfig(): Promise<NfeConfig> {
     focusToken, csosn: (s.nfeCsosn || "102").trim() };
 }
 const esc = (s: any) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const money = (v: number) => Math.round(v * 100) / 100;
+const money = round2;
 
 // ---- Focus NFe API v2（Basic auth：用户名=Token，密码为空）----
 function focusBase(env: string) {
@@ -122,6 +124,7 @@ export async function issueInvoice(orderId: string, opts: { issuerType?: string;
       unitPrice: i.unitPrice, total: money(i.unitPrice * i.qty) });
   }
   const issuerType = opts.issuerType === "agent" ? "agent" : "headquarters";
+  const doc = plainSensitive(order.document, SENSITIVE_CONTEXTS.orderDocument).replace(/\D/g, ""); // 订单证件密文解密（兼容明文）
 
   if (cfg.configured) {
     if (issuerType === "agent")
@@ -137,7 +140,6 @@ export async function issueInvoice(orderId: string, opts: { issuerType?: string;
       // 同步后变 failed：落到下方换 ref 重发
     }
     const ref = `${order.code}-${Date.now().toString(36)}`.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 50);
-    const doc = String(order.document || "").replace(/\D/g, "");
     if (doc.length !== 11 && doc.length !== 14)
       throw new Error("客户 CPF/CNPJ 无效，无法开 NF-e / CPF/CNPJ do cliente inválido");
     const now = new Date();
@@ -178,7 +180,7 @@ export async function issueInvoice(orderId: string, opts: { issuerType?: string;
     if (!ok) throw focusError("开票", status, data); // 配置了正式 Token 就不降级演示，避免假发票
     const invoice = await db.invoice.create({ data: { orderId, number: null, accessKey: null,
       status: "pending", demo: false, issuerType, issuerCnpj: cfg.cnpj, issuerName: cfg.issuerName,
-      customerName: order.customerName, customerDocument: order.document, amount: order.total,
+      customerName: order.customerName, customerDocument: doc || null, amount: order.total,
       itemsJson: JSON.stringify(items), cfop, correctionNote: `Focus ref: ${ref}` } });
     // SEFAZ 授权异步：短轮询等结果，超时保持 pending 由后台重查同步
     let current: any = await applyFocusResult(invoice, cfg, ref, data);
@@ -197,12 +199,12 @@ export async function issueInvoice(orderId: string, opts: { issuerType?: string;
   const number = String(100000 + Math.floor(Math.random() * 899999));
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<!-- DEMONSTRAÇÃO - SEM VALOR FISCAL / 演示发票，无税务效力 -->\n<nfeProc><NFe><infNFe><ide><nNF>${number}</nNF><serie>1</serie><tpAmb>${cfg.env === "production" ? 1 : 2}</tpAmb></ide>` +
     `<emit><CNPJ>${esc(issuerType === "agent" ? opts.agentCnpj : cfg.cnpj)}</CNPJ><xNome>${esc(cfg.issuerName)}</xNome><IE>${esc(cfg.ie)}</IE></emit>` +
-    `<dest><xNome>${esc(order.customerName)}</xNome><CPF_CNPJ>${esc(order.document || "")}</CPF_CNPJ></dest>` +
+    `<dest><xNome>${esc(order.customerName)}</xNome><CPF_CNPJ>${esc(doc)}</CPF_CNPJ></dest>` +
     items.map(i => `<det><prod><xProd>${esc(i.name)}</xProd><NCM>${i.ncm}</NCM><CFOP>${i.cfop}</CFOP><qCom>${i.qty}</qCom><vUnCom>${i.unitPrice.toFixed(2)}</vUnCom><vProd>${i.total.toFixed(2)}</vProd></prod></det>`).join("") +
     `<total><vNF>${order.total.toFixed(2)}</vNF></total></infNFe></NFe></nfeProc>`;
   const invoice = await db.invoice.create({ data: { orderId, number, accessKey: null, status: "issued", demo,
     issuerType, issuerCnpj: issuerType === "agent" ? (opts.agentCnpj || null) : (cfg.cnpj || null), issuerName: cfg.issuerName,
-    customerName: order.customerName, customerDocument: order.document, amount: order.total,
+    customerName: order.customerName, customerDocument: doc || null, amount: order.total,
     itemsJson: JSON.stringify(items), cfop, xmlData: xml, issuedAt: new Date() } });
   if (issuerType === "headquarters") await maybeCommissionReceipt(order, number, demo);
   return invoice;

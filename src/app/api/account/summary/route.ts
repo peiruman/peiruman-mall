@@ -3,6 +3,8 @@ import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { releaseExpiredReservations, isPayableOrder } from "@/lib/reservations";
 import { syncPendingOrders } from "@/lib/paymentSync";
+import { plainSensitive, SENSITIVE_CONTEXTS } from "@/lib/fieldCrypto";
+import { round2 } from "@/lib/money";
 export const dynamic = "force-dynamic";
 // 买家账户中心汇总：订单分状态计数/退货/优惠券/钱包/评价（Amazon/Shopee 式概览）
 export async function GET() {
@@ -54,8 +56,8 @@ export async function GET() {
       db.order.count({ where: { agentSlug: prof.slug, deletedAt: null, status: { in: ["paid", "shipped", "delivered"] } } }),
     ]);
     agent = { slug: prof.slug, storeName: prof.storeName, level: prof.level, status: prof.status,
-      totalEarnings: Math.round((earn._sum.amount || 0) * 100) / 100,
-      availableEarnings: Math.round((avail._sum.amount || 0) * 100) / 100, orders: agentOrders };
+      totalEarnings: round2(earn._sum.amount || 0),
+      availableEarnings: round2(avail._sum.amount || 0), orders: agentOrders };
   }
   // 我的电子发票 NF-e：本人订单已开具发票（演示发票明确标注 demo）
   const invoices = orderIds.length ? await db.invoice.findMany({
@@ -68,9 +70,9 @@ export async function GET() {
       refundMethod: r.refundMethod, returnType: r.returnType, createdAt: r.createdAt, refundedAt: r.refundedAt })),
     coupons: coupons.filter(c => !c.usageLimit || c.usedCount < c.usageLimit)
       .map(c => ({ code: c.code, type: c.type, value: c.value, minOrder: c.minOrder, expiresAt: c.expiresAt })),
-    wallet: { balance: Math.round((agg._sum.amount || 0) * 100) / 100,
+    wallet: { balance: round2(agg._sum.amount || 0),
       hasDocument: !!user.document, documentType: user.documentType || null,
-      withdrawals: walletWithdrawals,
+      withdrawals: walletWithdrawals.map(w => ({ ...w, pixKey: plainSensitive(w.pixKey, SENSITIVE_CONTEXTS.customerWithdrawalPixKey) })),
       txs: walletTxs.map(t => ({ amount: t.amount, type: t.type, ref: t.ref, createdAt: t.createdAt })) },
     reviews: reviews.map(r => ({ id: r.id, rating: r.rating, comment: r.comment, reply: r.reply, status: r.status,
       createdAt: r.createdAt, orderCode: r.orderCode, product: { name: r.product.nameZh || r.product.namePt, slug: r.product.slug, imageUrl: r.product.imageUrl } })),

@@ -3,9 +3,9 @@ import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { onlyDigits, validateCpf, validateCnpj } from "@/lib/identity";
 import { ruleSettings } from "@/lib/rules";
+import { round2 } from "@/lib/money";
+import { sensitivePair, plainSensitive, SENSITIVE_CONTEXTS } from "@/lib/fieldCrypto";
 export const dynamic = "force-dynamic";
-
-const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -19,7 +19,8 @@ export async function GET() {
     where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 30,
     select: { id: true, amount: true, pixKey: true, pixKeyType: true, status: true, rejectReason: true, createdAt: true, reviewedAt: true, paidAt: true },
   });
-  return NextResponse.json({ ok: true, balance: round2(agg._sum.amount || 0), txs, withdrawals,
+  return NextResponse.json({ ok: true, balance: round2(agg._sum.amount || 0), txs,
+    withdrawals: withdrawals.map(w => ({ ...w, pixKey: plainSensitive(w.pixKey, SENSITIVE_CONTEXTS.customerWithdrawalPixKey) })),
     hasDocument: !!user?.document, documentType: user?.documentType || null });
 }
 
@@ -36,7 +37,8 @@ export async function POST(req: Request) {
     if (w.status !== "pending") return NextResponse.json({ ok: false, error: "Só é possível cancelar saque em análise / 只有待审核的提现可以取消" }, { status: 400 });
     await db.$transaction(async (tx) => {
       const r = await tx.customerWithdrawal.updateMany({ where: { id: w.id, status: "pending" }, data: { status: "cancelled" } });
-      if (r.count) await tx.walletTransaction.create({ data: { email: user.email, amount: w.amount, type: "withdrawal_refund", ref: w.id } });
+      if (r.count) await tx.walletTransaction.create({ data: { email: user.email, amount: round2(w.amount), type: "withdrawal_refund", ref: w.id,
+        idempotencyKey: `withdrawal_refund:${w.id}` } });
     });
     return NextResponse.json({ ok: true });
   }
@@ -45,7 +47,7 @@ export async function POST(req: Request) {
   if (!user.emailVerifiedAt) return NextResponse.json({ ok: false,
     error: "Confirme seu e-mail antes de sacar / 提现前请先验证邮箱（账户中心重发验证邮件）", code: "EMAIL_UNVERIFIED" }, { status: 403 });
   // 防欺诈：必须已绑定 CPF/CNPJ，且收款人证件须与账户一致
-  const accountDoc = onlyDigits(user.document);
+  const accountDoc = onlyDigits(plainSensitive(user.document, SENSITIVE_CONTEXTS.userDocument));
   if (!accountDoc) return NextResponse.json({ ok: false,
     error: "Vincule seu CPF/CNPJ em Informações pessoais antes de sacar / 提现前请先在个人信息绑定 CPF/CNPJ" }, { status: 400 });
   const holderDoc = onlyDigits(b.holderDocument);
@@ -93,10 +95,15 @@ export async function POST(req: Request) {
         where: { userId: user.id, createdAt: { gte: since }, status: { in: ["pending", "approved", "paid"] } }, _sum: { amount: true } });
       if ((last24._sum.amount || 0) + amount > rules.withdrawDailyLimit)
         throw new Error(`Limite de 24h: R$ ${rules.withdrawDailyLimit.toFixed(2)} / 24小时提现上限 R$ ${rules.withdrawDailyLimit.toFixed(2)}`);
+      const pixPair = sensitivePair(pixKey, SENSITIVE_CONTEXTS.customerWithdrawalPixKey);
+      const docPair = sensitivePair(accountDoc, SENSITIVE_CONTEXTS.customerWithdrawalDocument);
       const created = await tx.customerWithdrawal.create({ data: {
-        userId: user.id, email: user.email, amount, pixKey, pixKeyType,
-        document: accountDoc, documentType: user.documentType || (accountDoc.length === 14 ? "cnpj" : "cpf") } });
-      await tx.walletTransaction.create({ data: { email: user.email, amount: -amount, type: "withdrawal_hold", ref: created.id } });
+        userId: user.id, email: user.email, amount,
+        pixKey: pixPair.cipher!, pixKeyBlindIndex: pixPair.blindIndex, pixKeyType,
+        document: docPair.cipher!, documentBlindIndex: docPair.blindIndex,
+        documentType: user.documentType || (accountDoc.length === 14 ? "cnpj" : "cpf") } });
+      await tx.walletTransaction.create({ data: { email: user.email, amount: -amount, type: "withdrawal_hold", ref: created.id,
+        idempotencyKey: `withdrawal_hold:${created.id}` } });
       return created;
     });
     return NextResponse.json({ ok: true, withdrawal: { id: w.id, amount: w.amount, status: w.status } });

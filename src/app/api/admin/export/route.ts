@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission, logOp } from "@/lib/pricing";
+import { plainSensitive, SENSITIVE_CONTEXTS } from "@/lib/fieldCrypto";
 
 // 商家后台 CSV 导出：GET /api/admin/export?type=orders|products|customers|agents
 // - 必须是管理员且有对应权限点（与菜单 PERM_OF 一致：订单 orders / 产品 products /
@@ -24,8 +25,8 @@ const esc = (v: any) => {
 };
 const money = (v: number | null | undefined) => (v == null ? "" : v.toFixed(2));
 const iso = (d: Date | null | undefined) => (d ? new Date(d).toISOString() : "");
-const maskDoc = (doc: string | null | undefined) => {
-  const d = String(doc || "").replace(/\D/g, "");
+const maskDoc = (doc: string | null | undefined, context: string = SENSITIVE_CONTEXTS.orderDocument) => {
+  const d = plainSensitive(doc, context).replace(/\D/g, ""); // 先解密再脱敏，密文后4位无意义且不外泄
   if (!d) return "";
   return d.length > 4 ? `***${d.slice(-4)}` : "***";
 };
@@ -41,7 +42,7 @@ async function buildRows(type: string): Promise<string[][]> {
     for (const o of list) {
       let a: any = {}; try { a = JSON.parse(o.addressJson || "{}"); } catch {}
       rows.push([o.code, iso(o.createdAt), o.customerName, o.customerEmail, o.customerPhone || "",
-        maskDoc(o.document), o.agentSlug || "", o.channel || "",
+        maskDoc(o.document, SENSITIVE_CONTEXTS.orderDocument), o.agentSlug || "", o.channel || "",
         o.items.map(i => `${i.name}${i.variantName ? ` (${i.variantName})` : ""} x${i.qty}`).join(" | "),
         money(o.subtotal), money(o.freight), money(o.discount), money(o.walletUsed), money(o.total),
         o.paymentMethod, String(o.installments), o.paymentStatus, o.status, o.couponCode || "",
@@ -72,7 +73,7 @@ async function buildRows(type: string): Promise<string[][]> {
         emailVerifiedAt: true, createdAt: true, _count: { select: { orders: true } } } });
     const rows = [["id", "nome", "email", "telefone", "documento_mascarado", "tipo_documento",
       "email_verificado_em", "pedidos", "criado_em"]];
-    for (const c of list) rows.push([c.id, c.name, c.email, c.phone || "", maskDoc(c.document),
+    for (const c of list) rows.push([c.id, c.name, c.email, c.phone || "", maskDoc(c.document, SENSITIVE_CONTEXTS.userDocument),
       c.documentType || "", iso(c.emailVerifiedAt), String(c._count.orders), iso(c.createdAt)]);
     return rows;
   }
@@ -85,7 +86,7 @@ async function buildRows(type: string): Promise<string[][]> {
     "status_dominio", "produtos_listados", "criado_em"]];
   for (const a of list) rows.push([a.id, a.storeName, a.slug, a.subdomain || "", a.user?.name || "",
     a.user?.email || "", a.user?.phone || "", a.whatsapp || "", a.level, String(a.commissionRate),
-    a.status, a.identityStatus, maskDoc(a.document), a.documentType || "", a.customDomain || "",
+    a.status, a.identityStatus, maskDoc(a.document, SENSITIVE_CONTEXTS.agentDocument), a.documentType || "", a.customDomain || "",
     a.domainStatus, String(a._count.listings), iso(a.createdAt)]);
   return rows;
 }

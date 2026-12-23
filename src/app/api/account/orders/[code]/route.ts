@@ -8,6 +8,8 @@ import { syncOrderPayment } from "@/lib/paymentSync";
 import { reasonLabel, typeLabel, refundDestinationLabel, returnDeadline } from "@/lib/returns";
 import { returnStatusLabel } from "@/lib/inventory";
 import { orderItemMedia, orderItemMediaInclude } from "@/lib/orderItemMedia";
+import { sumMoney } from "@/lib/money";
+import { plainSensitive, SENSITIVE_CONTEXTS } from "@/lib/fieldCrypto";
 export const dynamic = "force-dynamic";
 
 async function ownOrder(code: string) {
@@ -80,7 +82,7 @@ export async function POST(req: Request, { params }: { params: { code: string } 
       const code = "DV" + Date.now().toString(36).toUpperCase() + require("crypto").randomBytes(4).toString("hex").toUpperCase();
       const items = o.items.map(i => ({ orderItemId: i.id, name: i.name, variantName: i.variantName, skuCode: i.skuCode, qty: i.qty, unitPrice: i.unitPrice }));
       // 实付总额含钱包/礼品卡抵扣，商家退款时按来源拆分（MP 只退实付部分，钱包/礼品卡分别恢复）
-      const refundAmount = Math.round((o.total + o.walletUsed + o.giftCardUsed) * 100) / 100;
+      const refundAmount = sumMoney([o.total, o.walletUsed, o.giftCardUsed]);
       const r = await db.$transaction(async (tx) => {
         const inProgress = await tx.returnRequest.count({ where: { orderId: o.id,
           status: { notIn: ["rejected", "refunded", "cancelled"] } } });
@@ -145,7 +147,7 @@ export async function POST(req: Request, { params }: { params: { code: string } 
       error: "Pagamento já está sendo gerado, aguarde alguns segundos / 支付正在生成中，请稍候刷新，不要重复点击" }, { status: 409 });
   const payment = await createPayment({ code: cur.code, total: cur.total, method,
     installments: b.installments || cur.installments || 1, email: cur.customerEmail, name: cur.customerName,
-    document: cur.document, cardToken: b.cardToken, paymentMethodId: b.paymentMethodId, issuerId: b.issuerId,
+    document: plainSensitive(cur.document, SENSITIVE_CONTEXTS.orderDocument), cardToken: b.cardToken, paymentMethodId: b.paymentMethodId, issuerId: b.issuerId,
     idempotencyKey: claimId });
   // 支付失败/待确认一律回待付款（created+pending）可重试，并刷新预留窗口；只更新仍持有抢占标记的订单
   const updated = await db.order.updateMany({ where: { id: cur.id, paymentId: claimId }, data: {

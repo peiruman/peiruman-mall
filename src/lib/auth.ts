@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { cookies, headers } from "next/headers";
 import { db } from "./db";
+import { plainSensitive, SENSITIVE_CONTEXTS } from "./fieldCrypto";
 
 // AUTH_SECRET 守卫（生产）：缺失/占位词/过短(<16)拒绝启动；16-31 位只警告不锁站
 // （线上若是短密钥先警告、尽快换 32+ 位随机串，换密钥会使已登录会话失效需重新登录）。
@@ -63,6 +64,17 @@ export async function getCurrentUser() {
     if (data.exp < Date.now()) return null;
     const user = await db.user.findUnique({ where: { id: data.userId }, include: { agentProfile: true } });
     if (!user || (user as any).disabledAt || (data.tv || 0) !== user.tokenVersion) return null; // 改密/停权/禁用后旧 token 失效
+    // A2：证件/Pix 在会话层统一解密（兼容明文旧值），页面/API 读点拿到明文；
+    // 盲索引列剥离，绝不下发客户端。写点仍须 sensitivePair 双写，不得把此处明文直接落库。
+    (user as any).document = plainSensitive((user as any).document, SENSITIVE_CONTEXTS.userDocument) || null;
+    delete (user as any).documentBlindIndex;
+    if (user.agentProfile) {
+      const ap: any = user.agentProfile;
+      ap.document = plainSensitive(ap.document, SENSITIVE_CONTEXTS.agentDocument) || null;
+      ap.pixKey = plainSensitive(ap.pixKey, SENSITIVE_CONTEXTS.agentPixKey) || null;
+      ap.pendingPixKey = plainSensitive(ap.pendingPixKey, SENSITIVE_CONTEXTS.agentPixKey) || null;
+      delete ap.documentBlindIndex; delete ap.pixKeyBlindIndex; delete ap.pendingPixKeyBlindIndex;
+    }
     // 管理员预览代理后台：仅 /agent 页面请求时借用演示/首个已审核代理资料渲染界面。
     // role 仍是 admin，/api/agent 等写接口按 role 拦截，预览只读、不会改代理数据；
     // 真实代理仍用自己的代理账号登录后进入 /agent。
@@ -73,7 +85,14 @@ export async function getCurrentUser() {
         const preview = await db.agentProfile.findUnique({ where: { slug: "demo" } })
           || await db.agentProfile.findFirst({ where: { status: "approved", identityStatus: "approved" }, orderBy: { createdAt: "asc" } })
           || await db.agentProfile.findFirst({ orderBy: { createdAt: "asc" } });
-        if (preview) (user as any).agentProfile = preview;
+        if (preview) {
+          const ap: any = preview;
+          ap.document = plainSensitive(ap.document, SENSITIVE_CONTEXTS.agentDocument) || null;
+          ap.pixKey = plainSensitive(ap.pixKey, SENSITIVE_CONTEXTS.agentPixKey) || null;
+          ap.pendingPixKey = plainSensitive(ap.pendingPixKey, SENSITIVE_CONTEXTS.agentPixKey) || null;
+          delete ap.documentBlindIndex; delete ap.pixKeyBlindIndex; delete ap.pendingPixKeyBlindIndex;
+          (user as any).agentProfile = preview;
+        }
       }
     }
     return user;

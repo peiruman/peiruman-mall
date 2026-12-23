@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { validateDocument } from "@/lib/identity";
 import { validateBrPhone } from "@/lib/captcha";
+import { sensitivePair, sensitiveWhere, plainSensitive, SENSITIVE_CONTEXTS } from "@/lib/fieldCrypto";
 // 老顾客补齐 CPF/手机（新注册已必填）；CPF 一经绑定不可随意更改，防一号多用
 export async function POST(req: Request) {
   const user = await getCurrentUser();
@@ -12,12 +13,13 @@ export async function POST(req: Request) {
   if (b.document) {
     const doc = validateDocument(b.documentType || (String(b.document).replace(/\D/g, "").length === 14 ? "cnpj" : "cpf"), b.document);
     if (!doc.ok) return NextResponse.json({ error: doc.error }, { status: 400 });
-    if ((user as any).document && (user as any).document !== doc.digits)
+    if ((user as any).document && plainSensitive((user as any).document, SENSITIVE_CONTEXTS.userDocument) !== doc.digits)
       return NextResponse.json({ error: "CPF já vinculado à conta. Fale com o suporte para trocar. / CPF 已绑定本账户，如需更换请联系客服" }, { status: 400 });
-    const dup = await db.user.findFirst({ where: { document: doc.digits, id: { not: user.id } } });
-    const dupAgent = await db.agentProfile.findFirst({ where: { document: doc.digits, userId: { not: user.id } } });
+    const dup = await db.user.findFirst({ where: { ...sensitiveWhere("document", "documentBlindIndex", doc.digits, SENSITIVE_CONTEXTS.userDocument), id: { not: user.id } } });
+    const dupAgent = await db.agentProfile.findFirst({ where: { ...sensitiveWhere("document", "documentBlindIndex", doc.digits, SENSITIVE_CONTEXTS.agentDocument), userId: { not: user.id } } });
     if (dup || dupAgent) return NextResponse.json({ error: "CPF/CNPJ já cadastrado em outra conta / 该 CPF/CNPJ 已被其他账户使用" }, { status: 400 });
-    data.document = doc.digits; data.documentType = doc.type;
+    const pair = sensitivePair(doc.digits, SENSITIVE_CONTEXTS.userDocument);
+    data.document = pair.cipher; data.documentBlindIndex = pair.blindIndex; data.documentType = doc.type;
   }
   if (b.phone) {
     const phone = validateBrPhone(b.phone);

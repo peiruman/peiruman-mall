@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/pricing";
+import { plainSensitive, SENSITIVE_CONTEXTS } from "@/lib/fieldCrypto";
 // 后台服务端分页：?type=orders|products|agents|returns&page=1&pageSize=20&q=
 // 按 type 分权（与菜单权限一致）+ 字段白名单：
 // orders 不下发 document/addressJson/支付与设备指纹；products 的 costPrice 仅 super/finance；
@@ -46,5 +47,9 @@ export async function GET(req: Request) {
   const [model, where, select] = models[type];
   const [total, rows] = await Promise.all([model.count({ where }),
     model.findMany({ where, select, orderBy: { createdAt: "desc" }, skip, take: pageSize })]);
-  return NextResponse.json({ ok: true, type, page, pageSize, total, pages: Math.ceil(total / pageSize), rows });
+  // 代理证件/Pix 解密后下发有权限的管理员（密文不下发前端）
+  const outRows = type === "agents" ? rows.map((r: any) => ({ ...r,
+    document: plainSensitive(r.document, SENSITIVE_CONTEXTS.agentDocument) || null,
+    pixKey: plainSensitive(r.pixKey, SENSITIVE_CONTEXTS.agentPixKey) || null })) : rows;
+  return NextResponse.json({ ok: true, type, page, pageSize, total, pages: Math.ceil(total / pageSize), rows: outRows });
 }

@@ -5,6 +5,7 @@ import { nfeConfig } from "@/lib/invoice";
 import { promoteMatureCommissions } from "@/lib/rules";
 import WithdrawalBulkList from "./WithdrawalBulkList";
 import { requirePermission } from "@/lib/adminGuard";
+import { plainSensitive, SENSITIVE_CONTEXTS } from "@/lib/fieldCrypto";
 export const dynamic = "force-dynamic";
 export default async function AdminFinance() {
   await requirePermission("finance"); // 服务端权限守卫：无 finance 权限不查数据、跳回看板
@@ -40,16 +41,16 @@ export default async function AdminFinance() {
         <div className="font-bold">🧊 冻结中订单（退款申请中，完成后解冻/扣佣）</div>
         {frozenOrders.map(o => <div key={o.id} className="flex justify-between"><span>{o.code} · {o.customerName}</span><b>{brl(o.frozenAmount)}</b></div>)}
       </section>}
-      <InvoiceManager orders={JSON.parse(JSON.stringify(paidOrders))} invoices={JSON.parse(JSON.stringify(invoices))} configured={nfe.configured} env={nfe.env} />
+      <InvoiceManager orders={JSON.parse(JSON.stringify(paidOrders.map(o => ({ ...o, document: undefined, documentBlindIndex: undefined }))))} invoices={JSON.parse(JSON.stringify(invoices))} configured={nfe.configured} env={nfe.env} />
       <WithdrawalBulkList kind="agent" title="代理佣金提现申请（支持批量）"
         hint="流程：勾选待审核 → 批量批准 → 导出 Pix 打款清单 CSV 按清单打款 → 勾选批量标记已打款（自动核销佣金）。可用状态筛选/搜索定位，不用逐笔查找。"
         items={JSON.parse(JSON.stringify(withdrawals.map(w => ({ id: w.id, name: w.agent.storeName, email: w.agent.user?.email || "",
-          amount: w.amount, pixKey: w.pixKey, pixKeyType: "", document: w.agent.document || "", documentType: w.agent.documentType || "cpf",
+          amount: w.amount, pixKey: plainSensitive(w.pixKey, SENSITIVE_CONTEXTS.withdrawalPixKey), pixKeyType: "", document: plainSensitive(w.agent.document, SENSITIVE_CONTEXTS.agentDocument), documentType: w.agent.documentType || "cpf",
           status: w.status, createdAt: w.createdAt }))))} />
       <WithdrawalBulkList kind="customer" title="买家钱包提现（退货退款提现到 Pix，支持批量）"
         hint="申请时已冻结扣减买家钱包余额。批量打款前务必核对清单中 Pix 收款人 CPF/CNPJ 与账户证件一致，不一致请驳回（余额自动退回买家钱包）。"
         items={JSON.parse(JSON.stringify(customerWithdrawals.map(w => ({ id: w.id, name: w.user?.name || "", email: w.email,
-          amount: w.amount, pixKey: w.pixKey, pixKeyType: w.pixKeyType, document: w.document, documentType: w.documentType,
+          amount: w.amount, pixKey: plainSensitive(w.pixKey, SENSITIVE_CONTEXTS.customerWithdrawalPixKey), pixKeyType: w.pixKeyType, document: plainSensitive(w.document, SENSITIVE_CONTEXTS.customerWithdrawalDocument), documentType: w.documentType,
           status: w.status, createdAt: w.createdAt, rejectReason: w.rejectReason, paidAt: w.paidAt }))))} />
       <section>
         <h2 className="font-black mb-3">佣金记录（最近50条；上方汇总为全量。结算单对账见 <a className="text-brand" href="/admin/relatorios">渠道统计与财务对账</a>）</h2>

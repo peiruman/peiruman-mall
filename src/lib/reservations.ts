@@ -5,7 +5,7 @@ import { db, getSettings } from "./db";
 import { adjustStock } from "./inventory";
 import { unfreezeOrderFunds } from "./funds";
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
+import { round2, subMoney } from "./money";
 
 export async function paymentTimeoutMinutes() {
   const s = await getSettings().catch(() => ({} as Record<string, string>));
@@ -32,7 +32,8 @@ export async function restoreOrderWalletGift(order: OrderFunds,
       if (amt > 0) {
         const done = await tx.walletTransaction.findFirst({ where: { email, ref, type: "return_refund" } });
         if (!done) {
-          await tx.walletTransaction.create({ data: { email, amount: amt, type: "return_refund", ref } });
+          await tx.walletTransaction.create({ data: { email, amount: amt, type: "return_refund", ref,
+            idempotencyKey: `return_refund:${ref}:${email}` } });
           walletRestored = amt;
         }
       }
@@ -45,7 +46,9 @@ export async function restoreOrderWalletGift(order: OrderFunds,
         where: { email, ref: { in: returnCodes }, type: "return_refund" }, _sum: { amount: true } }))._sum.amount || 0) : 0;
       const amt = round2(Math.max(0, Math.min(order.walletUsed, netDeducted) - Math.min(order.walletUsed, viaReturns)));
       if (amt > 0) {
-        await tx.walletTransaction.create({ data: { email, amount: amt, type: "checkout_restore", ref: order.code } });
+        const restoreCycle = await tx.walletTransaction.count({ where: { email, ref: order.code, type: "checkout_restore" } });
+        await tx.walletTransaction.create({ data: { email, amount: amt, type: "checkout_restore", ref: order.code,
+          idempotencyKey: `checkout_restore:${order.code}:${email}:${restoreCycle}` } });
         walletRestored = amt;
       }
     }
@@ -88,11 +91,13 @@ async function redeductWalletGift(order: OrderFunds) {
     if (order.walletUsed > 0) {
       const agg = await tx.walletTransaction.aggregate({
         where: { email, ref: order.code, type: { in: ["checkout_deduct", "checkout_restore"] } }, _sum: { amount: true } });
-      const need = round2(order.walletUsed - Math.max(0, -(agg._sum.amount || 0)));
+      const need = subMoney(order.walletUsed, Math.max(0, -(agg._sum.amount || 0)));
       if (need > 0) {
         const bal = await tx.walletTransaction.aggregate({ where: { email }, _sum: { amount: true } });
         if ((bal._sum.amount || 0) < need - 0.001) throw new Error("WALLET_INSUFFICIENT");
-        await tx.walletTransaction.create({ data: { email, amount: -need, type: "checkout_deduct", ref: order.code } });
+        const deductCycle = await tx.walletTransaction.count({ where: { email, ref: order.code, type: "checkout_deduct" } });
+        await tx.walletTransaction.create({ data: { email, amount: -need, type: "checkout_deduct", ref: order.code,
+          idempotencyKey: `checkout_deduct:${order.code}:${email}:${deductCycle}` } });
       }
     }
     if (order.giftCardCode && order.giftCardUsed > 0) {
@@ -100,7 +105,7 @@ async function redeductWalletGift(order: OrderFunds) {
       if (!card) throw new Error("GIFTCARD_INSUFFICIENT");
       const agg = await tx.giftCardTx.aggregate({
         where: { giftCardId: card.id, ref: order.code, type: { in: ["redeem", "refund"] } }, _sum: { amount: true } });
-      const need = round2(order.giftCardUsed - Math.max(0, -(agg._sum.amount || 0)));
+      const need = subMoney(order.giftCardUsed, Math.max(0, -(agg._sum.amount || 0)));
       if (need > 0) {
         const r = await tx.giftCard.updateMany({ where: { id: card.id, status: { in: ["active", "used"] }, balance: { gte: need } },
           data: { balance: { decrement: need } } });

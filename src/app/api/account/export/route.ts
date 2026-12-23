@@ -1,5 +1,7 @@
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
+import { plainSensitive, SENSITIVE_CONTEXTS } from "@/lib/fieldCrypto";
+import { round2 } from "@/lib/money";
 export const dynamic = "force-dynamic";
 
 // 买家导出我的数据（LGPD 查阅/可携带）：GET /api/account/export 下载 JSON。
@@ -59,15 +61,16 @@ export async function GET() {
     exportedAt: new Date().toISOString(),
     profile: {
       name: user.name, email: user.email, phone: user.phone, role: user.role,
-      document: user.document, documentType: user.documentType,
+      document: plainSensitive(user.document, SENSITIVE_CONTEXTS.userDocument) || null, documentType: user.documentType,
       emailVerifiedAt: user.emailVerifiedAt, createdAt: user.createdAt,
     },
-    orders: orders.map(o => ({ ...o, address: parse(o.addressJson), addressJson: undefined })),
+    orders: orders.map(o => ({ ...o, document: plainSensitive((o as any).document, SENSITIVE_CONTEXTS.orderDocument) || null,
+      documentBlindIndex: undefined, address: parse(o.addressJson), addressJson: undefined })),
     returns: returns.map(r => ({ ...r, orderCode: r.order.code, order: undefined, items: parse(r.itemsJson), itemsJson: undefined })),
     wallet: {
-      balance: Math.round((walletAgg._sum.amount || 0) * 100) / 100,
+      balance: round2(walletAgg._sum.amount || 0),
       transactions: walletTxs,
-      withdrawals,
+      withdrawals: withdrawals.map(w => ({ ...w, pixKey: plainSensitive(w.pixKey, SENSITIVE_CONTEXTS.customerWithdrawalPixKey) })),
     },
     reviews,
   };

@@ -26,6 +26,9 @@ run("npx", ["prisma", "generate"]);
 run("npx", ["prisma", "db", "push", "--skip-generate"]);
 run("node", ["prisma/seed.js"]);
 run("node", ["prisma/add-refund-fields.js"]);
+// A2：防重复约束 + CPF/Pix 加密迁移在临时库先行验证（幂等脚本，seed 明文证件被加密）
+run("node", ["prisma/add-a2-constraints.js"]);
+run("node", ["prisma/encrypt-cpf-pix.js"]);
 if (!noBuild) run("npm", ["run", "build"], { NODE_ENV: "production" });
 const server = spawn("npx", ["next", "start", "-H", "0.0.0.0", "-p", port],
   { env: { ...env, NODE_ENV: "production" }, cwd: root, stdio: ["ignore", "pipe", "pipe"], detached: true });
@@ -44,6 +47,9 @@ try {
     // A 阶段并发/资金/隔离/对账/第三方异常/性能冒烟（core 后、同一临时库运行；钱包 mock 路径，真实资金未测标注见文件头）
     const a = spawnSync("node", ["tests/core/stage-a.test.mjs"], { stdio: "inherit", env, cwd: root });
     if (!code) code = a.status || 0;
+    // A2：库存回补/换货回滚/TOTP/员工激活/代理隔离/佣金对账/CSP/限流/优惠/回调乱序（mock 边界见文件头）
+    const a2 = spawnSync("node", ["tests/core/stage-a2.test.mjs"], { stdio: "inherit", env, cwd: root });
+    if (!code) code = a2.status || 0;
   }
   if (!code && !coreOnly) {
     const r = spawnSync("npx", ["playwright", "test"], { stdio: "inherit", env, cwd: root });

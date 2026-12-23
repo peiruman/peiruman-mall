@@ -2,6 +2,8 @@ import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission, logOp } from "@/lib/pricing";
 import { csvCell } from "@/lib/csv";
+import { plainSensitive, SENSITIVE_CONTEXTS } from "@/lib/fieldCrypto";
+import { sumMoney } from "@/lib/money";
 
 // Pix 打款清单 CSV 导出：代理佣金提现 + 买家钱包提现
 // POST { type: "agent"|"customer"|"all", ids?: string[], status?: string, q?: string }
@@ -24,10 +26,12 @@ async function buildCsv(user: any, type: string, ids: string[], status: string, 
       include: { agent: { include: { user: { select: { name: true, email: true } } } } },
       orderBy: { createdAt: "asc" }, take: 1000 });
     for (const w of list) {
-      if (!match(w.id, w.agent.storeName, w.agent.user?.email, w.pixKey, w.agent.document)) continue;
+      const pixPlain = plainSensitive(w.pixKey, SENSITIVE_CONTEXTS.withdrawalPixKey);
+      const docPlain = plainSensitive(w.agent.document, SENSITIVE_CONTEXTS.agentDocument);
+      if (!match(w.id, w.agent.storeName, w.agent.user?.email, pixPlain, docPlain)) continue;
       rows.push(["agente", w.id, w.agent.storeName, w.agent.user?.email || "", w.amount.toFixed(2), "",
-        w.pixKey, w.agent.document || "", w.status, STATUS_ZH[w.status] || w.status, w.createdAt.toISOString()]);
-      count++; total += w.amount;
+        pixPlain, docPlain, w.status, STATUS_ZH[w.status] || w.status, w.createdAt.toISOString()]);
+      count++; total = sumMoney([total, w.amount]);
     }
   }
   if (type !== "agent") {
@@ -36,10 +40,12 @@ async function buildCsv(user: any, type: string, ids: string[], status: string, 
       include: { user: { select: { name: true } } },
       orderBy: { createdAt: "asc" }, take: 1000 });
     for (const w of list) {
-      if (!match(w.id, w.user?.name, w.email, w.pixKey, w.document)) continue;
+      const pixPlain = plainSensitive(w.pixKey, SENSITIVE_CONTEXTS.customerWithdrawalPixKey);
+      const docPlain = plainSensitive(w.document, SENSITIVE_CONTEXTS.customerWithdrawalDocument);
+      if (!match(w.id, w.user?.name, w.email, pixPlain, docPlain)) continue;
       rows.push(["cliente", w.id, w.user?.name || "", w.email, w.amount.toFixed(2), w.pixKeyType,
-        w.pixKey, w.document, w.status, STATUS_ZH[w.status] || w.status, w.createdAt.toISOString()]);
-      count++; total += w.amount;
+        pixPlain, docPlain, w.status, STATUS_ZH[w.status] || w.status, w.createdAt.toISOString()]);
+      count++; total = sumMoney([total, w.amount]);
     }
   }
   rows.push(["TOTAL", "", `${count} saques`, "", total.toFixed(2), "", "", "", "", "", ""]);
